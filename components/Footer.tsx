@@ -25,16 +25,10 @@ export function Footer() {
           <h4>Explore</h4>
           <ul>
             <li>
-              <a href="#trainings">Live trainings</a>
-            </li>
-            <li>
               <a href="#trainees">Trainees</a>
             </li>
             <li>
               <a href="#programs">Projects</a>
-            </li>
-            <li>
-              <a href="#offline">Offline workshop</a>
             </li>
             <li>
               <a href="#webinar">Monthly webinar</a>

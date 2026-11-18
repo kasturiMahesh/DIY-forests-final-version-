@@ -6,34 +6,9 @@ export interface GalleryImage {
   alt: string;
 }
 
-export interface Training {
-  id: string;
-  title: string;
-  tagline: string;
-  duration: string;
-  price: number;
-  currency?: Currency; // defaults to INR
-  image: string;
-  imageAlt: string;
-  images?: GalleryImage[];
-  audience: string;
-  learn: string[];
-  includes: string[];
-  sessionTime: string; // e.g. "6:30 PM"
-}
-
-export interface OfflineWorkshop {
-  title: string;
-  price: number;
-  image: string;
-  imageAlt: string;
-  images: GalleryImage[];
-  includes: string[];
-}
-
 export interface Webinar {
   title: string;
-  /** ISO-8601 local date-time; reference uses new Date(2026, 9, 13, 18, 30). */
+  /** ISO-8601 local date-time; see webinar-data.js in the reference. */
   startsAt: string;
   price: number;
   format: string;

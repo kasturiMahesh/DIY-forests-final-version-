@@ -19,29 +19,6 @@ const MONTH_SHORT = [
 export const money = (n: number, currency: Currency = "INR") =>
   currency === "USD" ? "$" + n.toLocaleString("en-US") : "₹" + n.toLocaleString("en-IN");
 
-export function nextWeekdayDates(weekday: number, count: number, intervalWeeks: number): Date[] {
-  const out: Date[] = [];
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  while (d.getDay() !== weekday) d.setDate(d.getDate() + 1);
-  for (let i = 0; i < count; i++) {
-    out.push(new Date(d));
-    d.setDate(d.getDate() + 7 * intervalWeeks);
-  }
-  return out;
-}
-
-export const fmtShort = (d: Date) =>
-  `${WEEKDAY_SHORT[d.getDay()]}, ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
-export const fmtRange = (start: Date, end: Date) =>
-  `${start.getDate()}–${end.getDate()} ${MONTH_SHORT[end.getMonth()]}`;
-export const addDays = (d: Date, n: number) => {
-  const r = new Date(d);
-  r.setDate(r.getDate() + n);
-  return r;
-};
-
-/** "Tue, 13 Oct · 6:30 PM" — same output as webinar-data.js formatDateTime. */
 export function formatWebinarDateTime(date: Date): string {
   const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   return `${WEEKDAY_SHORT[date.getDay()]}, ${date.getDate()} ${MONTH_SHORT[date.getMonth()]} · ${time}`;

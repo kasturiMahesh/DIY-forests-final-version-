@@ -11,12 +11,6 @@ const AFTER = `${T}/tancy/After Planting-20261008T141329Z-1-001/After Planting`;
 const jobs = [
   ["webphoto1.jpeg", "hero.webp", 1200],
   ["4c2a0a97a31a1e8bc7a05a2ee1835eaa636730e5_2400x1800-1024x768.webp", "shubhendu.webp", 1024],
-  ["carousel-first-image.png", "course-1.webp", 1400],
-  ["WhatsApp Image 2026-10-07 at 4.41.13 PM (1).jpeg", "course-2.webp", 1400],
-  ["WhatsApp Image 2026-10-07 at 4.41.13 PM.jpeg", "course-3.webp", 1400],
-  ["offline training ima/WhatsApp Image 2026-10-07 at 4.45.08 PM.jpeg", "offline-1.webp", 1400],
-  ["offline training ima/WhatsApp Image 2026-10-07 at 4.45.08 PM (1).jpeg", "offline-2.webp", 1400],
-  ["offline training ima/WhatsApp Image 2026-10-07 at 4.45.07 PM.jpeg", "offline-3.webp", 1400],
   ["webinar-section-images/WhatsApp Image 2026-10-07 at 5.08.31 PM.jpeg", "webinar-1.webp", 900],
   ["webinar-section-images/WhatsApp Image 2026-10-07 at 5.08.29 PM.jpeg", "webinar-2.webp", 900],
   [
@@ -47,7 +41,6 @@ const jobs = [
 // Remote reference images downloaded to public/images/remote-src by hand (curl) first.
 const remote = [
   "crash",
-  "offline-modal",
   "prog-1",
   "prog-2",
   "prog-3",

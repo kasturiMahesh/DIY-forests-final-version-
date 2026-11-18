@@ -9,13 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { CartItem, Trainee, Training } from "./types";
+import type { CartItem, Trainee } from "./types";
 import { WEBINAR } from "./mock-data";
 
 export type ModalState =
   | null
-  | { kind: "training"; training: Training }
-  | { kind: "offline" }
   | { kind: "checkout" }
   | { kind: "success"; name: string; itemCount: number }
   | { kind: "trainee"; trainee: Trainee };

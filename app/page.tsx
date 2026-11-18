@@ -1,8 +1,6 @@
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { TrainerProfile } from "@/components/TrainerProfile";
-import { HowItWorks } from "@/components/HowItWorks";
-import { TrainingSection } from "@/components/TrainingSection";
 import { WebinarSection } from "@/components/WebinarSection";
 import { TraineeCarousel } from "@/components/TraineeCarousel";
 import { ProjectsGallery } from "@/components/ProjectsGallery";
@@ -21,10 +19,6 @@ export default function HomePage() {
       <main id="top">
         <Hero />
         <TrainerProfile />
-        <hr className="divider" />
-        <HowItWorks />
-        <hr className="divider" />
-        <TrainingSection />
         <hr className="divider" />
         <WebinarSection />
         <hr className="divider" />

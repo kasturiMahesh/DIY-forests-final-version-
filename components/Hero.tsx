@@ -23,9 +23,6 @@ export function Hero() {
           </p>
           <p className="hero-close">Enroll now and start planting your own forest!</p>
           <div className="hero-cta">
-            <a href="#trainings" className="btn btn-primary">
-              See trainings
-            </a>
             <a href="#webinar" className="btn btn-outline">
               {`This month's webinar — ${money(WEBINAR.price)}`}
             </a>

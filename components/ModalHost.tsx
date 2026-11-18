@@ -3,9 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useUI } from "@/lib/ui-context";
 import { CheckoutModal, SuccessModal } from "./modals/CheckoutModal";
-import { OfflineModal } from "./modals/OfflineModal";
 import { TraineeProfileModal } from "./modals/TraineeProfileModal";
-import { TrainingModal } from "./modals/TrainingModal";
 
 /** Renders whichever modal is open, with scrim-click close, Escape, focus trap and focus return. */
 export function ModalHost() {
@@ -58,17 +56,11 @@ export function ModalHost() {
         aria-label={
           modal.kind === "trainee"
             ? modal.trainee.name
-            : modal.kind === "training"
-              ? modal.training.title
-              : modal.kind === "offline"
-                ? "Offline Workshop"
-                : modal.kind === "checkout"
-                  ? "Order summary"
-                  : "Demo booking complete"
+            : modal.kind === "checkout"
+              ? "Order summary"
+              : "Demo booking complete"
         }
       >
-        {modal.kind === "training" && <TrainingModal training={modal.training} />}
-        {modal.kind === "offline" && <OfflineModal />}
         {modal.kind === "checkout" && <CheckoutModal />}
         {modal.kind === "success" && <SuccessModal name={modal.name} itemCount={modal.itemCount} />}
         {modal.kind === "trainee" && <TraineeProfileModal trainee={modal.trainee} />}

@@ -5,23 +5,12 @@ import { useUI } from "@/lib/ui-context";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 
 const NAV = [
-  { id: "how-it-works", label: "How It Works" },
-  { id: "trainings", label: "Trainings" },
-  { id: "offline", label: "Offline Workshop" },
   { id: "webinar", label: "Webinar" },
   { id: "trainees", label: "Trainees" },
   { id: "programs", label: "Projects" },
   { id: "reviews", label: "Reviews" },
 ];
-const SPY_IDS = [
-  "how-it-works",
-  "trainings",
-  "offline",
-  "webinar",
-  "trainees",
-  "programs",
-  "reviews",
-];
+const SPY_IDS = ["webinar", "trainees", "programs", "reviews"];
 
 export function Header() {
   const { cart, openCart, bump } = useUI();
@@ -47,7 +36,6 @@ export function Header() {
           <BrandMark />
           <span>DIY Forests</span>
         </a>
-        {/* #how-it-works is a placeholder section added after the reference (see HowItWorks). */}
         <nav className="nav-links" aria-label="Primary">
           {NAV.map((n) => (
             <a key={n.id} href={`#${n.id}`} className={active === n.id ? "active" : undefined}>
