@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { CartItem, Trainee } from "./types";
+import type { CartItem, Trainee, Video } from "./types";
 import { WEBINAR } from "./mock-data";
 import { focusSafe } from "./use-focus-trap";
 
@@ -17,7 +17,8 @@ export type ModalState =
   | null
   | { kind: "checkout" }
   | { kind: "success"; name: string; itemCount: number }
-  | { kind: "trainee"; trainee: Trainee };
+  | { kind: "trainee"; trainee: Trainee }
+  | { kind: "video"; video: Video };
 
 interface UIContextValue {
   cart: CartItem[];

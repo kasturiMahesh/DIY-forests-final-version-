@@ -75,3 +75,19 @@ export interface CartItem {
   /** Set for items that hold a limited resource (webinar seat) so Remove can release it. */
   productId?: "webinar";
 }
+
+export interface Video {
+  /** Also the thumbnail file name: /images/videos/<id>.webp */
+  id: string;
+  title: string;
+  youtubeId: string;
+  /** Omitted when the real length is unknown; the card then shows no badge. */
+  durationLabel?: string;
+  featured: boolean;
+}
+
+/** MOCK ONLY (see lib/video-lead.ts): what the video email gate stores in the browser. */
+export interface VideoLead {
+  email: string;
+  unlockedAt: string; // ISO-8601
+}

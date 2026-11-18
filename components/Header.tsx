@@ -5,12 +5,13 @@ import { useUI } from "@/lib/ui-context";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 
 const NAV = [
+  { id: "videos", label: "Videos" },
   { id: "webinar", label: "Webinar" },
   { id: "trainees", label: "Trainees" },
   { id: "programs", label: "Projects" },
   { id: "reviews", label: "Reviews" },
 ];
-const SPY_IDS = ["webinar", "trainees", "programs", "reviews"];
+const SPY_IDS = ["videos", "webinar", "trainees", "programs", "reviews"];
 
 export function Header() {
   const { cart, openCart, bump } = useUI();

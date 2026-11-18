@@ -1,6 +1,6 @@
 // Sample data read verbatim from the reference site. Shaped like future API responses.
 // TODO: replace with API call in backend pass (every export in this file).
-import type { Program, Review, Trainee, Webinar, WebinarResource } from "./types";
+import type { Program, Review, Trainee, Video, Webinar, WebinarResource } from "./types";
 
 const IMG = "/images";
 const T = `${IMG}/tancy`;
@@ -213,3 +213,88 @@ export const TRAINER = {
   ],
   tedUrl: "https://www.ted.com/speakers/shubhendu_sharma",
 };
+
+// Afforestt "Forest Creation Tutorials" playlist, in playlist order. Titles are verbatim.
+// Durations for Ch:7-11 are unknown, so they are omitted (no badge is rendered for them).
+// TODO: replace with API call in backend pass
+export const VIDEOS: Video[] = [
+  {
+    id: "video-1",
+    title: "Trailer | Forest Creation Tutorials | English",
+    youtubeId: "8xEZv7Pbes0",
+    durationLabel: "0:24",
+    featured: true,
+  },
+  {
+    id: "video-2",
+    title: "Ch:1 | Introduction to Forest Creation Series | Forest Creation Tutorials | English",
+    youtubeId: "cljOD7vb2lk",
+    durationLabel: "10:28",
+    featured: false,
+  },
+  {
+    id: "video-3",
+    title: "Ch:2 | Forest Survey and Species List | Forest Creation Tutorials | English",
+    youtubeId: "tkfTIci6ZiE",
+    durationLabel: "16:40",
+    featured: false,
+  },
+  {
+    id: "video-4",
+    title: "Ch:3 | Nursery Setup and Procurement of Species | Forest Creation Tutorials | English",
+    youtubeId: "p_BHjmh2zlw",
+    durationLabel: "24:27",
+    featured: false,
+  },
+  {
+    id: "video-5",
+    title: "Ch:4 | Site Readiness Check | Forest Creation Tutorials | English",
+    youtubeId: "_F5S7hzB8Xk",
+    durationLabel: "19:06",
+    featured: false,
+  },
+  {
+    id: "video-6",
+    title: "Ch:5 | Forest Design Guidelines| Forest Creation Tutorials | English",
+    youtubeId: "g0Y9WbsQL-c",
+    durationLabel: "7:01",
+    featured: false,
+  },
+  {
+    id: "video-7",
+    title: "Ch:6 | Soil Test and Preparation | Forest Creation Tutorials | English",
+    youtubeId: "CD7knPkLDLo",
+    durationLabel: "28:51",
+    featured: false,
+  },
+  {
+    id: "video-8",
+    title: "Ch:7 | Soil Microbiology: Jeevamrut/ Compost Tea | Forest Creation Tutorials | English",
+    youtubeId: "Xq9aWUsijOQ",
+    featured: false,
+  },
+  {
+    id: "video-9",
+    title: "Ch:8 | Plantation and Execution | Forest Creation Tutorials | English",
+    youtubeId: "Zzg4MO1ilqE",
+    featured: false,
+  },
+  {
+    id: "video-10",
+    title: "Ch:9 | Bill of Materials | Forest Creation Tutorials | English",
+    youtubeId: "avFcpMfkkCY",
+    featured: false,
+  },
+  {
+    id: "video-11",
+    title: "Ch:10 | Maintenance | Forest Creation Tutorials | English",
+    youtubeId: "De-QPlmFOmY",
+    featured: false,
+  },
+  {
+    id: "video-12",
+    title: "Ch:11 | Growth Monitoring | Forest Creation Tutorials | English",
+    youtubeId: "8rizP4kmbsQ",
+    featured: false,
+  },
+];

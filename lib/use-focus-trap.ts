@@ -3,12 +3,12 @@
 import { useEffect, type RefObject } from "react";
 
 const FOCUSABLE =
-  'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+  'button:not(:disabled),a[href],input:not(:disabled),iframe,select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 
 /** Visible, focusable descendants of `root` (skips display:none content such as an empty cart summary). */
 export function focusableIn(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => el.getClientRects().length > 0,
+    (el) => el.getClientRects().length > 0 && !el.hasAttribute("data-focus-guard"),
   );
 }
 

@@ -127,3 +127,12 @@ export const PAY_ICONS = {
     </svg>
   ),
 };
+
+export const PlayIcon = (p: P) => (
+  <svg {...base} aria-hidden="true" {...p}>
+    <path
+      d="M8 5.5v13a.8.8 0 0 0 1.2.7l10.4-6.5a.8.8 0 0 0 0-1.4L9.2 4.8A.8.8 0 0 0 8 5.5Z"
+      fill="currentColor"
+    />
+  </svg>
+);
