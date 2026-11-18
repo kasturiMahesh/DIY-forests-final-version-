@@ -1,9 +1,6 @@
 import Image from "next/image";
-import { money } from "@/lib/format";
-import { WEBINAR } from "@/lib/mock-data";
 
 export function Hero() {
-  // TODO: replace with API call in backend pass (webinar price)
   return (
     <section className="hero">
       <div className="wrap">
@@ -21,11 +18,6 @@ export function Hero() {
             Master the method that grows native forests 10x faster and 30x denser, even in your
             backyard.
           </p>
-          <div className="hero-cta">
-            <a href="#webinar" className="btn btn-outline">
-              {`This month's webinar — ${money(WEBINAR.price)}`}
-            </a>
-          </div>
         </div>
         <div className="hero-art">
           <Image
