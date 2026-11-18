@@ -25,6 +25,7 @@
   top: 0;
   z-index: 10;
   background: var(--header-bg);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
@@ -340,6 +341,7 @@
   white-space: nowrap;
 }
 .sticky-close {
+  position: relative;
   width: 38px;
   height: 38px;
   flex: none;
@@ -483,5 +485,20 @@
 @media (max-width: 600px) {
   .wp {
     padding-bottom: calc(30px + var(--safe-b));
+  }
+}
+
+/* Touch targets (QA R1): bigger hit area, same visible size. */
+.wbrand {
+  min-height: 44px;
+}
+.sticky-close::after {
+  content: "";
+  position: absolute;
+  inset: -3px; /* 38px -> 44px */
+}
+@media (max-width: 600px) {
+  .sticky-close::after {
+    inset: -7px; /* 30px -> 44px */
   }
 }

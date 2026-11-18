@@ -72,4 +72,6 @@ export interface CartItem {
   currency: Currency;
   meta: string;
   art: GalleryImage;
+  /** Set for items that hold a limited resource (webinar seat) so Remove can release it. */
+  productId?: "webinar";
 }

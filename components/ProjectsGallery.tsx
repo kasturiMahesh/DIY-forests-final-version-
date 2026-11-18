@@ -55,7 +55,7 @@ export function ProjectsGallery() {
             {programs.map((p) => (
               <div className="program-slide" key={p.title}>
                 <div className="program-art">
-                  <a href={p.url} target="_blank" rel="noopener noreferrer">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" draggable={false}>
                     <Image
                       src={p.image}
                       alt={p.imageAlt}
@@ -75,6 +75,7 @@ export function ProjectsGallery() {
                     href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    draggable={false}
                   >
                     Read project story
                   </a>

@@ -21,7 +21,6 @@ export function Hero() {
             Master the method that grows native forests 10x faster and 30x denser, even in your
             backyard.
           </p>
-          <p className="hero-close">Enroll now and start planting your own forest!</p>
           <div className="hero-cta">
             <a href="#webinar" className="btn btn-outline">
               {`This month's webinar — ${money(WEBINAR.price)}`}

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import { cartTotals, formatCartTotals, money } from "@/lib/format";
 import { useUI } from "@/lib/ui-context";
 import { CartIcon, CloseIcon } from "./Icons";
@@ -10,17 +11,22 @@ export function CartDrawer() {
   const { cart, cartOpen, closeCart, removeFromCart, openModal, modal } = useUI();
   const totals = cartTotals(cart);
 
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  // Trap Tab inside the drawer while it is open (the checkout modal brings its own trap).
+  useFocusTrap(cartOpen && !modal, drawerRef, closeCart);
+
+  // Move focus into the drawer when it opens.
   useEffect(() => {
-    if (!cartOpen || modal) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeCart();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [cartOpen, modal, closeCart]);
+    if (cartOpen) closeBtnRef.current?.focus({ preventScroll: true });
+  }, [cartOpen]);
 
   return (
     <>
       <div className={`scrim${cartOpen ? " open" : ""}`} onClick={closeCart} aria-hidden="true" />
       <aside
+        ref={drawerRef}
         className={`cart-drawer${cartOpen ? " open" : ""}`}
         aria-label="Shopping cart"
         aria-hidden={!cartOpen}
@@ -28,7 +34,12 @@ export function CartDrawer() {
       >
         <div className="cart-head">
           <h3>Your cart</h3>
-          <button className="icon-btn" onClick={closeCart} aria-label="Close cart">
+          <button
+            ref={closeBtnRef}
+            className="icon-btn"
+            onClick={closeCart}
+            aria-label="Close cart"
+          >
             <CloseIcon />
           </button>
         </div>
@@ -39,7 +50,7 @@ export function CartDrawer() {
               <p style={{ margin: 0 }}>
                 Your cart is empty.
                 <br />
-                Add a training to get started.
+                Reserve a webinar seat to get started.
               </p>
             </div>
           ) : (
@@ -52,7 +63,14 @@ export function CartDrawer() {
                   <h5>{item.title}</h5>
                   <span>{item.meta}</span>
                   <br />
-                  <button className="remove-link" onClick={() => removeFromCart(item.cartId)}>
+                  <button
+                    className="remove-link"
+                    onClick={() => {
+                      removeFromCart(item.cartId);
+                      // The clicked button disappears; keep focus inside the drawer.
+                      closeBtnRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
                     Remove
                   </button>
                 </div>

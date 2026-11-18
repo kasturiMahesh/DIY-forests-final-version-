@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import { useUI } from "@/lib/ui-context";
 import { CheckoutModal, SuccessModal } from "./modals/CheckoutModal";
 import { TraineeProfileModal } from "./modals/TraineeProfileModal";
@@ -11,38 +12,14 @@ export function ModalHost() {
   const boxRef = useRef<HTMLDivElement>(null);
   const isTrainee = modal?.kind === "trainee";
 
+  useFocusTrap(!!modal, boxRef, closeModal);
+
   useEffect(() => {
     if (!modal) return;
     if (isTrainee) document.body.classList.add("trainee-modal-open");
-    const box = boxRef.current;
-    box?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeModal();
-        return;
-      }
-      if (e.key !== "Tab" || !box) return;
-      const focusable = box.querySelectorAll<HTMLElement>(
-        'button:not(:disabled),a[href],input,[tabindex]:not([tabindex="-1"])',
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.classList.remove("trainee-modal-open");
-    };
-  }, [modal, isTrainee, closeModal]);
+    boxRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    return () => document.body.classList.remove("trainee-modal-open");
+  }, [modal, isTrainee]);
 
   if (!modal) return <div className="modal-scrim" />;
 

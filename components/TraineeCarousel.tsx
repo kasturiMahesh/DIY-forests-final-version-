@@ -14,11 +14,17 @@ export function TraineeCarousel() {
   const trackRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(0);
   const [dotActive, setDotActive] = useState(0);
+  const lockUntil = useRef(0);
   useDragScroll(trackRef);
 
   const nearest = useCallback(() => {
     const track = trackRef.current;
     if (!track) return 0;
+    // Pinned at the far end of the track: the last card is the current one
+    // (otherwise a clamped scroll would leave an earlier card "nearest").
+    if (track.scrollLeft >= track.scrollWidth - track.clientWidth - 2 && track.scrollLeft > 0) {
+      return track.children.length - 1;
+    }
     let closest = 0;
     let distance = Infinity;
     Array.from(track.children).forEach((c, i) => {
@@ -35,15 +41,29 @@ export function TraineeCarousel() {
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
-    const onScroll = () => window.requestAnimationFrame(() => setDotActive(nearest()));
+    const onScroll = () =>
+      window.requestAnimationFrame(() => {
+        // Ignore the scroll events produced by our own smooth scroll; index is already set.
+        if (Date.now() < lockUntil.current) return;
+        setDotActive(nearest());
+      });
+    // Our own smooth scroll is over: resume following manual scrolling/dragging.
+    const onScrollEnd = () => {
+      lockUntil.current = 0;
+    };
     track.addEventListener("scroll", onScroll);
-    return () => track.removeEventListener("scroll", onScroll);
+    track.addEventListener("scrollend", onScrollEnd);
+    return () => {
+      track.removeEventListener("scroll", onScroll);
+      track.removeEventListener("scrollend", onScrollEnd);
+    };
   }, [nearest]);
 
   const scrollTo = (idx: number) => {
     const track = trackRef.current;
     const card = track?.children[idx] as HTMLElement | undefined;
     if (!track || !card) return;
+    lockUntil.current = Date.now() + 800;
     track.scrollTo({
       left: card.offsetLeft - track.offsetLeft,
       behavior: prefersReducedMotion() ? "auto" : "smooth",
@@ -124,7 +144,7 @@ export function TraineeCarousel() {
               <button
                 className="trainee-nav-btn"
                 aria-label="Previous trainee"
-                onClick={() => scrollTo(Math.max(0, nearest() - 1))}
+                onClick={() => scrollTo(Math.max(0, dotActive - 1))}
               >
                 <ChevronLeft />
                 <span>Previous</span>
@@ -132,7 +152,7 @@ export function TraineeCarousel() {
               <button
                 className="trainee-nav-btn"
                 aria-label="Next trainee"
-                onClick={() => scrollTo(Math.min(trainees.length - 1, nearest() + 1))}
+                onClick={() => scrollTo(Math.min(trainees.length - 1, dotActive + 1))}
               >
                 <span>Next</span>
                 <ChevronRight />

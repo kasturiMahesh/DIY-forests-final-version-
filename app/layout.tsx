@@ -17,7 +17,7 @@ const workSans = Work_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "DIY Forests — Trainings",
+  title: "DIY Forests — Learn to Grow a Forest",
 };
 
 export const viewport: Viewport = {

@@ -58,20 +58,24 @@ export function WebinarSection() {
   const pct = Math.max(4, Math.round((seatsLeft / w.seatsTotal) * 100));
   const soldOut = seatsLeft <= 0;
 
-  const onReserve = () => {
+  const onReserve = (trigger?: HTMLElement | null) => {
     if (!reserveSeat()) return;
-    addToCart({
-      title: w.title,
-      price: w.price,
-      currency: "INR",
-      meta: date,
-      art: w.thumbnail,
-    });
+    addToCart(
+      {
+        title: w.title,
+        price: w.price,
+        currency: "INR",
+        meta: date,
+        art: w.thumbnail,
+        productId: "webinar",
+      },
+      trigger,
+    );
   };
 
   // The reference opens the page with ?reserve=webinar to auto-click "Reserve my seat".
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("reserve") === "webinar") onReserve();
+    if (new URLSearchParams(window.location.search).get("reserve") === "webinar") onReserve(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -116,8 +120,7 @@ export function WebinarSection() {
               </span>
               <h3>{date}</h3>
               <p style={{ marginBottom: ".3em" }}>
-                An open Q&amp;A introduction to the Miyawaki Method — great if you&apos;re not sure
-                which training to start with.
+                An open Q&amp;A introduction to the Miyawaki Method.
               </p>
               <WebinarCountdown
                 className="webinar-countdown"
@@ -136,7 +139,11 @@ export function WebinarSection() {
           </a>
           <div className="webinar-right">
             <span className="price">{money(w.price)}</span>
-            <button className="btn btn-primary" disabled={soldOut} onClick={onReserve}>
+            <button
+              className="btn btn-primary"
+              disabled={soldOut}
+              onClick={(e) => onReserve(e.currentTarget)}
+            >
               {soldOut ? "Fully booked" : "Reserve my seat"}
             </button>
           </div>

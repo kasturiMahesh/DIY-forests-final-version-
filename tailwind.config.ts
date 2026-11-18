@@ -16,7 +16,7 @@ const config: Config = {
         "ink-soft": "#625D57",
         forest: { DEFAULT: "#493631", dark: "#362823", ink: "#493631" },
         "muted-forest": "#98533F",
-        earth: { DEFAULT: "#A5644B", dark: "#854A38" },
+        earth: { DEFAULT: "#925943", dark: "#854A38" },
         line: "#D6D1C4",
         "on-forest": "#F7F4EE",
         "on-forest-muted": "#E5D8CE",

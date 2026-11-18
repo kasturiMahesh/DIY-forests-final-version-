@@ -47,7 +47,7 @@ export function Header() {
           <button
             key={bump}
             className={`icon-toggle cart-btn${bump ? " bump" : ""}`}
-            onClick={openCart}
+            onClick={(e) => openCart(e.currentTarget)}
             aria-label="Open cart"
             style={{ width: "auto", padding: "0 14px 0 12px", borderRadius: 22, gap: 6 }}
           >
