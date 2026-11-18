@@ -1,0 +1,147 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { countdown, formatWebinarDateTime, money } from "@/lib/format";
+import { WEBINAR } from "@/lib/mock-data";
+import { useUI } from "@/lib/ui-context";
+
+/** Live countdown; renders nothing until mounted to avoid a server/client time mismatch. */
+export function WebinarCountdown({
+  className,
+  statusClassName,
+  itemClassName,
+}: {
+  className: string;
+  statusClassName: string;
+  itemClassName: string;
+}) {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const label = "Time until the webinar";
+  if (!now) return <div className={className} aria-label={label} aria-live="off" />;
+  const c = countdown(new Date(WEBINAR.startsAt), now);
+  if (c.complete)
+    return (
+      <div className={statusClassName} aria-label={label} aria-live="off">
+        Webinar starting soon
+      </div>
+    );
+  const units: [number, string][] = [
+    [c.days, "DAYS"],
+    [c.hours, "HOURS"],
+    [c.minutes, "MINUTES"],
+    [c.seconds, "SECONDS"],
+  ];
+  return (
+    <div className={className} aria-label={label} aria-live="off">
+      {units.map(([v, name]) => (
+        <span className={itemClassName} key={name}>
+          <strong>{String(v).padStart(2, "0")}</strong>
+          <span>{name}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function WebinarSection() {
+  const { seatsLeft, reserveSeat, addToCart } = useUI();
+  // TODO: replace with API call in backend pass
+  const w = WEBINAR;
+  const date = formatWebinarDateTime(new Date(w.startsAt));
+  const pct = Math.max(4, Math.round((seatsLeft / w.seatsTotal) * 100));
+  const soldOut = seatsLeft <= 0;
+
+  const onReserve = () => {
+    if (!reserveSeat()) return;
+    addToCart({
+      title: w.title,
+      price: w.price,
+      currency: "INR",
+      meta: date,
+      art: w.thumbnail,
+    });
+  };
+
+  // The reference opens the page with ?reserve=webinar to auto-click "Reserve my seat".
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reserve") === "webinar") onReserve();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <section id="webinar">
+      <div className="wrap">
+        <div className="section-head">
+          <div>
+            <span className="section-tag">Free to low-cost</span>
+            <h2>Monthly webinar</h2>
+          </div>
+        </div>
+        <div className="webinar-banner">
+          <a
+            className="webinar-details-link"
+            href="/webinar"
+            aria-label="Learn more about the Monthly Webinar"
+          >
+            <div className="webinar-icon">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect
+                  x="3"
+                  y="5"
+                  width="18"
+                  height="16"
+                  rx="2"
+                  stroke="var(--on-forest)"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="M3 10h18M8 3v4M16 3v4"
+                  stroke="var(--on-forest)"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+            <div className="webinar-mid">
+              <span className="live-tag">
+                <span className="pulse-dot" />
+                NEXT WEBINAR
+              </span>
+              <h3>{date}</h3>
+              <p style={{ marginBottom: ".3em" }}>
+                An open Q&amp;A introduction to the Miyawaki Method — great if you&apos;re not sure
+                which training to start with.
+              </p>
+              <WebinarCountdown
+                className="webinar-countdown"
+                statusClassName="webinar-countdown-status"
+                itemClassName="webinar-countdown-item"
+              />
+              <div className="seat-bar">
+                <div className="seat-bar-fill" style={{ width: `${pct}%` }} />
+              </div>
+              <span style={{ fontSize: ".8rem", fontWeight: 600, color: "var(--ochre)" }}>
+                {seatsLeft > 0
+                  ? `Only ${seatsLeft} of ${w.seatsTotal} seats left`
+                  : "Fully booked — join the next one"}
+              </span>
+            </div>
+          </a>
+          <div className="webinar-right">
+            <span className="price">{money(w.price)}</span>
+            <button className="btn btn-primary" disabled={soldOut} onClick={onReserve}>
+              {soldOut ? "Fully booked" : "Reserve my seat"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

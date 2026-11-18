@@ -1,0 +1,146 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { TRAINEES } from "@/lib/mock-data";
+import { prefersReducedMotion, useDragScroll } from "@/lib/use-drag-scroll";
+import { useUI } from "@/lib/ui-context";
+import { ChevronLeft, ChevronRight } from "./Icons";
+
+export function TraineeCarousel() {
+  const { openModal } = useUI();
+  // TODO: replace with API call in backend pass
+  const trainees = TRAINEES;
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState(0);
+  const [dotActive, setDotActive] = useState(0);
+  useDragScroll(trackRef);
+
+  const nearest = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return 0;
+    let closest = 0;
+    let distance = Infinity;
+    Array.from(track.children).forEach((c, i) => {
+      const card = c as HTMLElement;
+      const current = Math.abs(card.offsetLeft - track.offsetLeft - track.scrollLeft);
+      if (current < distance) {
+        distance = current;
+        closest = i;
+      }
+    });
+    return closest;
+  }, []);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const onScroll = () => window.requestAnimationFrame(() => setDotActive(nearest()));
+    track.addEventListener("scroll", onScroll);
+    return () => track.removeEventListener("scroll", onScroll);
+  }, [nearest]);
+
+  const scrollTo = (idx: number) => {
+    const track = trackRef.current;
+    const card = track?.children[idx] as HTMLElement | undefined;
+    if (!track || !card) return;
+    track.scrollTo({
+      left: card.offsetLeft - track.offsetLeft,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    setSelected(idx);
+    setDotActive(idx);
+  };
+
+  return (
+    <section id="trainees">
+      <div className="wrap">
+        <div className="section-head">
+          <div>
+            <span className="section-tag">Learning together</span>
+            <h2>Meet Our Trainees</h2>
+          </div>
+        </div>
+        <p className="trainee-note">
+          Select a trainee to view their profile and project. Sample profiles are marked as demos.
+        </p>
+        <div className="carousel-shell">
+          <div className="trainee-track" ref={trackRef} role="group" aria-label="Trainee profiles">
+            {trainees.map((t, idx) => {
+              const location =
+                t.project ?? (t.city ? t.city + (t.country ? ", " + t.country : "") : "");
+              return (
+                <button
+                  key={t.name}
+                  type="button"
+                  className={`trainee-card${idx === selected ? "is-selected" : ""}`}
+                  aria-pressed={idx === selected}
+                  aria-label={`View profile: ${t.name}`}
+                  onClick={(e) => {
+                    const card = e.currentTarget;
+                    setSelected(idx);
+                    setDotActive(idx);
+                    card.scrollIntoView({
+                      behavior: prefersReducedMotion() ? "auto" : "smooth",
+                      block: "nearest",
+                      inline: "nearest",
+                    });
+                    openModal({ kind: "trainee", trainee: t }, card);
+                  }}
+                >
+                  <div className="trainee-photo">
+                    <Image
+                      src={t.image}
+                      alt={t.imageAlt ?? `Sample profile photo for ${t.name}`}
+                      width={700}
+                      height={525}
+                      sizes="300px"
+                    />
+                    {t.demo && <span className="demo-label">DEMO PROFILE · SAMPLE PHOTO</span>}
+                  </div>
+                  <div className="trainee-body">
+                    <h3>{t.name}</h3>
+                    <p className="trainee-location">{location}</p>
+                    <p className="trainee-role">{t.type ?? t.role}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="carousel-controls trainee-controls">
+            <div className="carousel-dots" role="group" aria-label="Choose a trainee">
+              {trainees.map((t, idx) => (
+                <button
+                  key={t.name}
+                  type="button"
+                  className={idx === dotActive ? "is-active" : ""}
+                  aria-label={`Show demo trainee ${idx + 1}`}
+                  aria-current={idx === dotActive}
+                  onClick={() => scrollTo(idx)}
+                />
+              ))}
+            </div>
+            <div className="carousel-nav">
+              <button
+                className="trainee-nav-btn"
+                aria-label="Previous trainee"
+                onClick={() => scrollTo(Math.max(0, nearest() - 1))}
+              >
+                <ChevronLeft />
+                <span>Previous</span>
+              </button>
+              <button
+                className="trainee-nav-btn"
+                aria-label="Next trainee"
+                onClick={() => scrollTo(Math.min(trainees.length - 1, nearest() + 1))}
+              >
+                <span>Next</span>
+                <ChevronRight />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
