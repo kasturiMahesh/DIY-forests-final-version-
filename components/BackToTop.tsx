@@ -12,7 +12,7 @@ export function BackToTop() {
   }, []);
   return (
     <button
-      className={`top-btn${show ? "show" : ""}`}
+      className={`top-btn${show ? " show" : ""}`}
       aria-label="Back to top"
       tabIndex={show ? 0 : -1}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}

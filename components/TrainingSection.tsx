@@ -40,7 +40,7 @@ function FeaturedTraining() {
             {images.map((_, i) => (
               <button
                 key={i}
-                className={`course-gallery-dot${i === index ? "is-active" : ""}`}
+                className={`course-gallery-dot${i === index ? " is-active" : ""}`}
                 aria-label={`Show image ${i + 1}`}
                 aria-current={i === index}
                 onClick={() => go(i)}

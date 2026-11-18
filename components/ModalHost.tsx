@@ -51,7 +51,7 @@ export function ModalHost() {
   return (
     <div className="modal-scrim open" onClick={(e) => e.target === e.currentTarget && closeModal()}>
       <div
-        className={`modal${isTrainee ? "trainee-profile-modal" : ""}`}
+        className={`modal${isTrainee ? " trainee-profile-modal" : ""}`}
         ref={boxRef}
         role="dialog"
         aria-modal="true"

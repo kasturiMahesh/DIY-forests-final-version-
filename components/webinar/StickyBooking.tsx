@@ -36,7 +36,7 @@ export function StickyBooking({
 
   return (
     <aside
-      className={`sticky-booking${visible ? "is-visible" : ""}`}
+      className={`sticky-booking${visible ? " is-visible" : ""}`}
       aria-label="Reserve a webinar seat"
       aria-hidden={!visible}
       inert={!visible}

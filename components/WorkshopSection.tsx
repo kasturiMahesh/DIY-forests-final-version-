@@ -100,7 +100,7 @@ export function WorkshopSection() {
             <button
               key={i}
               type="button"
-              className={`offline-gallery-dot${i === index ? "is-active" : ""}`}
+              className={`offline-gallery-dot${i === index ? " is-active" : ""}`}
               aria-label={`Show workshop image ${i + 1}`}
               aria-current={i === index}
               onClick={() => show(i)}

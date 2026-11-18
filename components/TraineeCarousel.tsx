@@ -73,7 +73,7 @@ export function TraineeCarousel() {
                 <button
                   key={t.name}
                   type="button"
-                  className={`trainee-card${idx === selected ? "is-selected" : ""}`}
+                  className={`trainee-card${idx === selected ? " is-selected" : ""}`}
                   aria-pressed={idx === selected}
                   aria-label={`View profile: ${t.name}`}
                   onClick={(e) => {

@@ -56,7 +56,7 @@ export function TrainingModal({ training: t }: { training: Training }) {
         {fridays.map((d, i) => (
           <button
             key={i}
-            className={`chip-date${selected === i ? "is-selected" : ""}`}
+            className={`chip-date${selected === i ? " is-selected" : ""}`}
             aria-pressed={selected === i}
             onClick={() => setSelected(i)}
           >

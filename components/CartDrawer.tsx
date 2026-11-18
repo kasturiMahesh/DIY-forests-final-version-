@@ -19,9 +19,9 @@ export function CartDrawer() {
 
   return (
     <>
-      <div className={`scrim${cartOpen ? "open" : ""}`} onClick={closeCart} aria-hidden="true" />
+      <div className={`scrim${cartOpen ? " open" : ""}`} onClick={closeCart} aria-hidden="true" />
       <aside
-        className={`cart-drawer${cartOpen ? "open" : ""}`}
+        className={`cart-drawer${cartOpen ? " open" : ""}`}
         aria-label="Shopping cart"
         aria-hidden={!cartOpen}
         inert={!cartOpen}

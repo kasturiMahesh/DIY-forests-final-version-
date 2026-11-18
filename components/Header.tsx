@@ -50,7 +50,7 @@ export function Header() {
         <div className="nav-right">
           <button
             key={bump}
-            className={`icon-toggle cart-btn${bump ? "bump" : ""}`}
+            className={`icon-toggle cart-btn${bump ? " bump" : ""}`}
             onClick={openCart}
             aria-label="Open cart"
             style={{ width: "auto", padding: "0 14px 0 12px", borderRadius: 22, gap: 6 }}
@@ -75,7 +75,7 @@ export function Header() {
           </button>
         </div>
       </div>
-      <div className={`mobile-menu${menuOpen ? "open" : ""}`} id="mobileMenu">
+      <div className={`mobile-menu${menuOpen ? " open" : ""}`} id="mobileMenu">
         {NAV.map((n) => (
           <a key={n.id} href={`#${n.id}`} onClick={() => setMenuOpen(false)}>
             {n.label}

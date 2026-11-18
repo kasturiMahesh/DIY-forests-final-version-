@@ -74,7 +74,7 @@ function Gallery({
                 <button
                   key={i}
                   type="button"
-                  className={`trainee-gallery-dot${i === index ? "is-active" : ""}`}
+                  className={`trainee-gallery-dot${i === index ? " is-active" : ""}`}
                   aria-label={`Show ${title} image ${i + 1}`}
                   aria-current={i === index}
                   onClick={() => go(i)}
@@ -142,7 +142,7 @@ export function TraineeProfileModal({ trainee: t }: { trainee: Trainee }) {
       {hasJourney && (
         <section className="trainee-project-journey" aria-labelledby="traineeJourneyHeading">
           <h3 id="traineeJourneyHeading">Project Journey</h3>
-          <div className={`trainee-project-galleries${staticPair ? "static-pair" : ""}`}>
+          <div className={`trainee-project-galleries${staticPair ? " static-pair" : ""}`}>
             <Gallery
               id="traineeBefore"
               title="Before Planting"

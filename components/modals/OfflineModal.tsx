@@ -32,7 +32,7 @@ export function OfflineModal() {
         {batches.map((d, i) => (
           <button
             key={i}
-            className={`chip-date${selected === i ? "is-selected" : ""}`}
+            className={`chip-date${selected === i ? " is-selected" : ""}`}
             aria-pressed={selected === i}
             onClick={() => setSelected(i)}
           >

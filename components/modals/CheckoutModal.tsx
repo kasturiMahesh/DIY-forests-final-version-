@@ -115,7 +115,7 @@ export function CheckoutModal() {
             <button
               type="button"
               key={m.id}
-              className={`pay-chip${pay === m.id ? "is-selected" : ""}`}
+              className={`pay-chip${pay === m.id ? " is-selected" : ""}`}
               aria-pressed={pay === m.id}
               onClick={() => setPay(m.id)}
             >
