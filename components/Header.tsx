@@ -5,15 +5,23 @@ import { useUI } from "@/lib/ui-context";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 
 const NAV = [
-  { id: "trainings", label: "Trainings" },
   { id: "how-it-works", label: "How It Works" },
+  { id: "trainings", label: "Trainings" },
   { id: "offline", label: "Offline Workshop" },
   { id: "webinar", label: "Webinar" },
   { id: "trainees", label: "Trainees" },
   { id: "programs", label: "Projects" },
   { id: "reviews", label: "Reviews" },
 ];
-const SPY_IDS = ["trainings", "offline", "webinar", "trainees", "programs", "reviews"];
+const SPY_IDS = [
+  "how-it-works",
+  "trainings",
+  "offline",
+  "webinar",
+  "trainees",
+  "programs",
+  "reviews",
+];
 
 export function Header() {
   const { cart, openCart, bump } = useUI();
@@ -39,7 +47,7 @@ export function Header() {
           <BrandMark />
           <span>DIY Forests</span>
         </a>
-        {/* "How It Works" has no matching section (#how-it-works) in the reference; reproduced as-is. */}
+        {/* #how-it-works is a placeholder section added after the reference (see HowItWorks). */}
         <nav className="nav-links" aria-label="Primary">
           {NAV.map((n) => (
             <a key={n.id} href={`#${n.id}`} className={active === n.id ? "active" : undefined}>
@@ -55,7 +63,7 @@ export function Header() {
             aria-label="Open cart"
             style={{ width: "auto", padding: "0 14px 0 12px", borderRadius: 22, gap: 6 }}
           >
-            <CartIcon width={19} height={19} style={{ position: "static" }} />
+            <CartIcon wheels width={19} height={19} style={{ position: "static" }} />
             <span style={{ fontSize: 14, fontWeight: 600 }}>Cart</span>
             <span
               className="cart-badge"

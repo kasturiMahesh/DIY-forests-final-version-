@@ -67,7 +67,10 @@ export function Footer() {
         </div>
       </div>
       <div className="wrap foot-bottom">
-        <span>© 2026 DIY Forests. A demo page built for internship review.</span>
+        {/* PLACEHOLDER copy: owner to replace with approved company wording. */}
+        <span>
+          © 2026 DIY Forests. Helping people grow native forests using the Miyawaki method.
+        </span>
         <span>Made with the Miyawaki method in mind 🌱</span>
       </div>
     </footer>

@@ -123,7 +123,7 @@ export const OFFLINE_WORKSHOP: OfflineWorkshop = {
 
 export const WEBINAR: Webinar = {
   title: "Monthly Webinar",
-  startsAt: "2026-10-13T18:30:00", // new Date(2026, 9, 13, 18, 30) in webinar-data.js
+  startsAt: "2026-12-15T18:30:00", // reference had 2026-10-13 (now past); moved ~4 weeks out from 2026-11-18
   price: 149,
   format: "Live Online",
   seatsTotal: 40,
