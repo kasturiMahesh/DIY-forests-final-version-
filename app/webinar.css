@@ -502,3 +502,10 @@
     inset: -7px; /* 30px -> 44px */
   }
 }
+
+/* Gated trailer thumbnail inside the hero frame (the frame already has the border and radius). */
+.hero-image .video-thumb {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}

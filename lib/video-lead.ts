@@ -17,9 +17,14 @@ export const VIDEO_UNLOCKED_KEY = "diy-forests-videos-unlocked";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const isValidEmail = (value: string) => EMAIL_RE.test(value.trim());
 
+/** Unlocked only when the flag is set AND a lead record with a valid email exists (a stray flag is not enough). */
 export function isVideosUnlocked(): boolean {
   try {
-    return window.localStorage.getItem(VIDEO_UNLOCKED_KEY) === "true";
+    if (window.localStorage.getItem(VIDEO_UNLOCKED_KEY) !== "true") return false;
+    const lead = JSON.parse(
+      window.localStorage.getItem(VIDEO_LEAD_KEY) ?? "null",
+    ) as Partial<VideoLead> | null;
+    return !!lead && typeof lead.email === "string" && isValidEmail(lead.email);
   } catch {
     return false;
   }
