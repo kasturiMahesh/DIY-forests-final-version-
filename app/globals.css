@@ -2053,3 +2053,69 @@ header.site .brand {
     background: linear-gradient(180deg, rgba(54, 40, 35, 0) 0, var(--forest-dark) 72px);
   }
 }
+
+/* ---- Video language switcher ---- */
+.lang-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+.lang-tab {
+  min-height: 44px;
+  padding: 0.7em 1.7em;
+  font: inherit;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--forest-ink);
+  background: transparent;
+  border: 1.5px solid var(--muted-forest);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+.lang-tab:hover {
+  background: var(--surface);
+  border-color: var(--forest);
+}
+.lang-tab:active {
+  transform: scale(0.97);
+}
+.lang-tab.is-active {
+  color: var(--on-forest);
+  background: var(--forest);
+  border-color: var(--forest);
+}
+.lang-tab.is-active:hover {
+  background: var(--forest-dark);
+  border-color: var(--forest-dark);
+}
+.lang-tab:focus-visible {
+  border-radius: 999px;
+}
+.video-panel {
+  animation: videoPanelIn 0.28s ease both;
+}
+@keyframes videoPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Latin stays Work Sans (first in the stack); Devanagari / Gurmukhi glyphs fall through to Noto, then the system. */
+#videos,
+.video-modal {
+  font-family:
+    var(--font-work-sans), var(--font-noto-devanagari), var(--font-noto-gurmukhi), system-ui,
+    sans-serif;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { VIDEOS } from "@/lib/mock-data";
+import { VIDEO_LIBRARY } from "@/lib/mock-data";
 import { useUI } from "@/lib/ui-context";
 import { PlayIcon } from "../Icons";
 
@@ -9,7 +9,7 @@ import { PlayIcon } from "../Icons";
 export function WebinarTrailer() {
   const { openModal } = useUI();
   // TODO: replace with API call in backend pass
-  const trailer = VIDEOS.find((v) => v.featured) ?? VIDEOS[0];
+  const trailer = VIDEO_LIBRARY.en.trailer;
   return (
     <button
       type="button"

@@ -76,6 +76,8 @@ export interface CartItem {
   productId?: "webinar";
 }
 
+export type LanguageCode = "en" | "hi" | "pa";
+
 export interface Video {
   /** Also the thumbnail file name: /images/videos/<id>.webp */
   id: string;
