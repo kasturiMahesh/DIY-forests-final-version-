@@ -19,9 +19,9 @@ export default function HomePage() {
       <Header />
       <main id="top">
         <Hero />
-        <TrainerProfile />
-        <hr className="divider" />
         <VideosSection />
+        <hr className="divider" />
+        <TrainerProfile />
         <hr className="divider" />
         <WebinarSection />
         <hr className="divider" />

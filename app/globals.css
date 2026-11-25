@@ -328,7 +328,8 @@ header.site {
 }
 
 .founder-story {
-  padding: 18px 0 8px;
+  /* Same vertical rhythm as every other section: it now sits between two dividers (Videos above, Webinar below). */
+  padding: clamp(50px, 7vw, 84px) 0;
 }
 .founder-grid {
   display: grid;
@@ -2055,4 +2056,9 @@ header.site .brand {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+/* Videos now follows the Hero directly (no divider): keep the gap close to the Hero bottom padding. */
+.hero + #videos {
+  padding-top: clamp(20px, 2.5vw, 32px);
 }
