@@ -483,91 +483,6 @@ header.site {
     animation: none !important;
   }
 }
-
-.hero {
-  padding: clamp(28px, 5vw, 58px) 0 clamp(28px, 4vw, 44px);
-  position: relative;
-  overflow: hidden;
-  background: var(--bg);
-}
-.hero .wrap {
-  display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: clamp(24px, 5vw, 64px);
-  align-items: center;
-}
-.hero-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
-  color: var(--forest-ink);
-  font-weight: 600;
-  font-size: 0.85rem;
-  margin-bottom: 1.1em;
-}
-.hero-eyebrow svg {
-  width: 16px;
-  height: 16px;
-}
-.hero h1 {
-  font-size: clamp(2.1rem, 4vw, 3.2rem);
-  line-height: 1.08;
-  max-width: 14ch;
-  color: var(--forest);
-}
-.hero h1 em {
-  font-style: italic;
-  color: var(--forest-ink);
-}
-.hero-copy p {
-  font-size: 1rem;
-  line-height: 1.55;
-  max-width: 48ch;
-  color: var(--ink-soft);
-  margin: 0 0 0.8em;
-}
-.hero-copy .hero-close {
-  font-weight: 600;
-  color: var(--forest-ink);
-  margin-bottom: 0;
-}
-.hero-cta {
-  display: flex;
-  gap: 14px;
-  margin-top: 1.6em;
-  flex-wrap: wrap;
-}
-.hero-badges {
-  display: flex;
-  gap: 10px;
-  margin-top: 2em;
-  flex-wrap: wrap;
-}
-.hero-badges span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--forest-ink);
-  background: var(--secondary);
-  padding: 0.5em 1em;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-}
-.hero-badges svg {
-  width: 15px;
-  height: 15px;
-}
-.hero-art img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 10px;
-  box-shadow: none;
-  border: 1px solid var(--line);
-  background: var(--secondary);
-}
 .floaty {
   animation: floaty 6s ease-in-out infinite;
 }
@@ -1742,17 +1657,6 @@ body.trainee-modal-open {
   width: 18px;
   height: 18px;
 }
-
-@media (max-width: 960px) {
-  .hero .wrap {
-    grid-template-columns: 1fr;
-  }
-  .hero-art {
-    order: -1;
-    max-width: 280px;
-    margin: 0 auto;
-  }
-}
 /* next/image emits width/height attributes; keep natural aspect ratio where CSS only sets one axis. */
 img {
   height: auto;
@@ -2058,7 +1962,94 @@ header.site .brand {
   pointer-events: none;
 }
 
-/* Videos now follows the Hero directly (no divider): keep the gap close to the Hero bottom padding. */
-.hero + #videos {
-  padding-top: clamp(20px, 2.5vw, 32px);
+/* ---- Hero: full-bleed photo, left-to-right scrim, copy on the right ---- */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: clamp(520px, 78vh, 820px);
+  overflow: hidden;
+  background: var(--forest-dark);
+}
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.hero-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 30% 85%; /* keeps the person (left third, lower half of the photo) in frame */
+}
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* forest-dark: clear over the subject, >= 0.88 opaque from where the text starts (~54% of the width) */
+  background: linear-gradient(
+    90deg,
+    rgba(54, 40, 35, 0) 0%,
+    rgba(54, 40, 35, 0) 22%,
+    rgba(54, 40, 35, 0.55) 40%,
+    rgba(54, 40, 35, 0.88) 54%,
+    rgba(54, 40, 35, 0.94) 100%
+  );
+}
+.hero-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: clamp(40px, 6vw, 72px);
+  padding-bottom: clamp(40px, 6vw, 72px);
+}
+.hero-copy {
+  width: clamp(380px, 44%, 540px);
+}
+.hero h1 {
+  max-width: 14ch;
+  font-size: clamp(2.1rem, 4vw, 3.2rem);
+  line-height: 1.08;
+  color: var(--on-forest);
+}
+.hero-copy p {
+  max-width: 48ch;
+  margin: 0 0 0.8em;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--on-forest-muted);
+}
+.hero-copy p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 960px) {
+  /* Photo on top, text in a full-width dark band that fades up into it. */
+  .hero {
+    display: block;
+    min-height: 0;
+    --hero-photo: min(108vw, 520px); /* height of the clear photo area above the text band */
+    padding-top: var(--hero-photo);
+  }
+  .hero-bg {
+    inset: 0 0 auto 0;
+    height: calc(var(--hero-photo) + 6vw);
+  }
+  .hero-bg img {
+    object-position: 20% 50%;
+  }
+  .hero-scrim {
+    display: none;
+  }
+  .hero-inner {
+    display: block;
+    max-width: none;
+    padding: 0;
+  }
+  .hero-copy {
+    width: auto;
+    margin-top: -56px;
+    padding: 88px clamp(20px, 4vw, 40px) 36px;
+    background: linear-gradient(180deg, rgba(54, 40, 35, 0) 0, var(--forest-dark) 72px);
+  }
 }

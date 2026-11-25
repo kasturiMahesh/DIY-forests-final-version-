@@ -9,7 +9,7 @@ const OUT = path.resolve("public", "images");
 const T = "assets/trainees";
 const AFTER = `${T}/tancy/After Planting-20261008T141329Z-1-001/After Planting`;
 const jobs = [
-  ["webphoto1.jpeg", "hero.webp", 1200],
+  ["webphoto1.jpeg", "hero.webp", 2400],
   ["4c2a0a97a31a1e8bc7a05a2ee1835eaa636730e5_2400x1800-1024x768.webp", "shubhendu.webp", 1024],
   ["webinar-section-images/WhatsApp Image 2026-10-07 at 5.08.31 PM.jpeg", "webinar-1.webp", 900],
   ["webinar-section-images/WhatsApp Image 2026-10-07 at 5.08.29 PM.jpeg", "webinar-2.webp", 900],

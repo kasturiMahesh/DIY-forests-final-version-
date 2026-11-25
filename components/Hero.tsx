@@ -2,10 +2,20 @@ import Image from "next/image";
 
 export function Hero() {
   return (
-    <section className="hero">
-      <div className="wrap">
+    <section className="hero" aria-labelledby="hero-heading">
+      <div className="hero-bg">
+        <Image
+          src="/images/hero.webp"
+          alt="Native forest restoration project in the Lesser Caucasus, Armenia"
+          fill
+          priority
+          sizes="100vw"
+        />
+      </div>
+      <div className="hero-scrim" aria-hidden="true" />
+      <div className="wrap hero-inner">
         <div className="hero-copy">
-          <h1>Learn to Grow a Forest</h1>
+          <h1 id="hero-heading">Learn to Grow a Forest</h1>
           <p>
             Imagine a dense, thriving forest growing in your backyard, on a city plot, or even a
             patch of barren land.
@@ -18,16 +28,6 @@ export function Hero() {
             Master the method that grows native forests 10x faster and 30x denser, even in your
             backyard.
           </p>
-        </div>
-        <div className="hero-art">
-          <Image
-            src="/images/hero.webp"
-            alt="Native forest restoration project in the Lesser Caucasus, Armenia"
-            width={1200}
-            height={738}
-            priority
-            sizes="(max-width: 960px) 280px, 40vw"
-          />
         </div>
       </div>
     </section>
