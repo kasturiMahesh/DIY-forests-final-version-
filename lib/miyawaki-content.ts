@@ -44,8 +44,8 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
     alt: "Close-up portrait of an elderly man with a shaved head, wearing a lime-green jacket over a pink shirt.",
     caption: "Akira Miyawaki in 2019.",
     fit: "contain",
-    width: 540,
-    height: 720,
+    width: 560,
+    height: 752,
     credit: {
       author: "BemanHerish",
       license: "CC BY-SA 4.0",
