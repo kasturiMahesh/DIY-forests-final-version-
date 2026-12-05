@@ -45,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${fraunces.variable} ${workSans.variable} ${notoDevanagari.variable} ${notoGurmukhi.variable}`}
     >
       <body>{children}</body>
