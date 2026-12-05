@@ -1,9 +1,11 @@
 import Image from "next/image";
+import { HeroBackground } from "./HeroBackground";
 
 export function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-heading">
-      <div className="hero-bg">
+      {/* Poster image (always rendered, priority); the ambient video is layered on top after load. */}
+      <HeroBackground>
         <Image
           src="/images/hero.webp"
           alt="Native forest restoration project in the Lesser Caucasus, Armenia"
@@ -11,8 +13,7 @@ export function Hero() {
           priority
           sizes="100vw"
         />
-      </div>
-      <div className="hero-scrim" aria-hidden="true" />
+      </HeroBackground>
       <div className="wrap hero-inner">
         <div className="hero-copy">
           <h1 id="hero-heading">Learn to Grow a Forest</h1>

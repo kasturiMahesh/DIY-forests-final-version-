@@ -2119,3 +2119,64 @@ header.site .brand {
     var(--font-work-sans), var(--font-noto-devanagari), var(--font-noto-gurmukhi), system-ui,
     sans-serif;
 }
+
+/* ---- Hero ambient video (layered over the poster image, under the scrim) ---- */
+.hero-video {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none; /* never intercepts clicks */
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  container-type: size;
+}
+.hero-video.is-visible {
+  opacity: 1;
+}
+.hero-video iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  /* "object-fit: cover" for a 16:9 iframe: never smaller than the box in either direction */
+  width: max(100cqw, 177.78cqh);
+  height: max(100cqh, 56.25cqw);
+  transform: translate(-50%, -50%);
+  border: 0;
+  pointer-events: none;
+}
+.hero-video-toggle {
+  position: absolute;
+  right: clamp(16px, 3vw, 32px);
+  bottom: clamp(16px, 3vw, 28px);
+  z-index: 2;
+  background: rgba(250, 249, 245, 0.92);
+}
+.hero-video-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+.hero-video-toggle:hover {
+  background: var(--bg-raised);
+  border-color: var(--forest);
+}
+.hero-video-toggle:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+}
+@media (max-width: 960px) {
+  .hero-video-toggle {
+    /* bottom-right of the photo area, above the text band */
+    bottom: auto;
+    top: calc(var(--hero-photo) - 104px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-video,
+  .hero-video-toggle {
+    display: none;
+  }
+}
