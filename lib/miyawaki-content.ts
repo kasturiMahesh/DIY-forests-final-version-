@@ -23,7 +23,8 @@ export interface MiyawakiSlide {
   position?: string;
   width: number;
   height: number;
-  credit: {
+  /** Omit for the site's own photos. */
+  credit?: {
     author: string;
     license: "CC BY-SA 4.0";
     licenseUrl: string;
@@ -37,7 +38,7 @@ const CC_BY_SA_4 = "https://creativecommons.org/licenses/by-sa/4.0/";
 const commons = (file: string) => `https://commons.wikimedia.org/wiki/File:${file}`;
 
 // Every image: Wikimedia Commons, licence and author read from the file's own Commons metadata,
-// all CC BY-SA 4.0. The site's own photography is not used here.
+// all CC BY-SA 4.0, except the first portrait, which was supplied by the site owner (no credit shown).
 export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
   {
     src: "/images/miyawaki/akira-miyawaki-2019.webp",
@@ -46,13 +47,6 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
     fit: "contain",
     width: 560,
     height: 752,
-    credit: {
-      author: "BemanHerish",
-      license: "CC BY-SA 4.0",
-      licenseUrl: CC_BY_SA_4,
-      sourceUrl: commons("Akira_Miyawaki_in_2019_cropped.jpg"),
-      note: "Cropped from the group photo; resized.",
-    },
   },
   {
     src: "/images/miyawaki/miyawaki-2019-group.webp",
