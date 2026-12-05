@@ -113,12 +113,6 @@ export function MiyawakiCarousel({ slides }: { slides: MiyawakiSlide[] }) {
                   style={{ objectPosition: s.position }}
                 />
               )}
-            </div>
-            <figcaption className="mc-caption">
-              <span className="mc-caption-text">
-                {s.illustrative && <strong className="mc-tag">Illustrative · </strong>}
-                {s.caption}
-              </span>
               <span className="mc-credit">
                 Photo: {s.credit.author} ·{" "}
                 <a href={s.credit.licenseUrl} target="_blank" rel="noopener noreferrer">
@@ -129,6 +123,12 @@ export function MiyawakiCarousel({ slides }: { slides: MiyawakiSlide[] }) {
                   via Wikimedia Commons
                 </a>
                 {s.credit.note ? ` · ${s.credit.note}` : ""}
+              </span>
+            </div>
+            <figcaption className="mc-caption">
+              <span className="mc-caption-text">
+                {s.illustrative && <strong className="mc-tag">Illustrative · </strong>}
+                {s.caption}
               </span>
             </figcaption>
           </figure>

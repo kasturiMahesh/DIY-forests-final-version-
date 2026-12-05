@@ -1,6 +1,6 @@
 // Content for /about/akira-miyawaki. Everything here is factual and sourced; nothing is invented.
 //
-// Sources (also listed at the bottom of the page):
+// Sources used for this content (not displayed on the page):
 //  - English Wikipedia, "Akira Miyawaki" (primary; most biographical and method detail)
 //  - Blue Planet Prize (Asahi Glass Foundation), 2006 (15th) laureates page: dates, titles, prize
 //  - Earth Hall of Fame Kyoto, 5th inductees: method summary, "over 40 million trees in 1700 locations"
@@ -51,7 +51,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
       license: "CC BY-SA 4.0",
       licenseUrl: CC_BY_SA_4,
       sourceUrl: commons("Akira_Miyawaki_in_2019_cropped.jpg"),
-      note: "Cropped by the photographer from the group photo shown next; resized for this page.",
+      note: "Cropped from the group photo; resized.",
     },
   },
   {
@@ -70,7 +70,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
       sourceUrl: commons(
         "Prof._Akira_Miyawaki_Mr_Kiyokazu_Kasayama_M_R_Hari_Prof_Kouto_Nakamura_Prof_Kazue_Fujiwara.jpg",
       ),
-      note: "Resized for this page.",
+      note: "Resized.",
     },
   },
   {
@@ -88,7 +88,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
       sourceUrl: commons(
         "Potential_natural_vegetation_tree_planting_supervise_Dr.Akira_Miyawaki.jpg",
       ),
-      note: "Shown at its original (small) size.",
+      note: "Shown at original size.",
     },
   },
   {
@@ -105,7 +105,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
       license: "CC BY-SA 4.0",
       licenseUrl: CC_BY_SA_4,
       sourceUrl: commons("Miyawaki_forest_-_9_months_after_planting.jpg"),
-      note: "Resized for this page.",
+      note: "Resized.",
     },
   },
   {
@@ -123,7 +123,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
       license: "CC BY-SA 4.0",
       licenseUrl: CC_BY_SA_4,
       sourceUrl: commons("Miyawaki_Planting_at_Hanji_Farms.jpg"),
-      note: "Resized for this page.",
+      note: "Resized.",
     },
   },
 ];
@@ -185,17 +185,6 @@ export const MIYAWAKI_STEPS: { title: string; text: string }[] = [
   },
 ];
 
-export const MIYAWAKI_CLAIMS: string[] = [
-  "Miyawaki claimed that this approach produces a dense, protective pioneer forest in 20 to 30 years, where natural succession would need about 200 years in temperate Japan and 300 to 500 years in the tropics.",
-  "He tested it on industrial sites, coastlines and slopes in Japan and in the tropics, including Thailand, the Brazilian Amazon and Chile. In 1998 he led a programme along the Great Wall of China, dominated by Mongolian oak, in which about 4,000 people planted 400,000 trees. His work also formed the basis of the “tiny forest” idea: small, densely planted urban plots of native trees.",
-];
-
-export const MIYAWAKI_CRITICISM: string[] = [
-  "Starting a Miyawaki forest is expensive: nursery work, soil preparation and dense planting have been put at around €3,000 per 100 m².",
-  "Some critics question whether a man-made forest can match one that develops naturally, and argue that the method can overlook site-specific ecological niches, be used for corporate greenwashing, and reinforce the idea that primary forest can be recreated quickly and easily.",
-  "Results also vary. A 2000 trial in Sardinia, on ground where conventional reforestation had failed, found high plant biodiversity two and eleven years after planting, but between 61% and 84% of the newly planted trees had died by twelve years.",
-];
-
 export const MIYAWAKI_AWARDS: { year: string; name: string; note?: string }[] = [
   { year: "1990", name: "Asahi Prize" },
   { year: "1990", name: "Goldene Blume von Rheydt Prize", note: "Germany" },
@@ -213,28 +202,5 @@ export const MIYAWAKI_AWARDS: { year: string; name: string; note?: string }[] = 
     year: "2006",
     name: "Blue Planet Prize",
     note: "Asahi Glass Foundation, for a theory of forest restoration based on potential natural vegetation",
-  },
-];
-
-export const MIYAWAKI_SOURCES: { label: string; url: string; note?: string }[] = [
-  {
-    label: "Wikipedia: Akira Miyawaki",
-    url: "https://en.wikipedia.org/wiki/Akira_Miyawaki",
-    note: "Biography, method, results, criticism and the awards list. Text adapted and paraphrased.",
-  },
-  {
-    label: "Blue Planet Prize, 2006 (15th) laureates, Asahi Glass Foundation",
-    url: "https://www.af-info.or.jp/en/blueplanet/list-2006.html",
-    note: "Dates, positions and the 2006 prize.",
-  },
-  {
-    label: "Earth Hall of Fame Kyoto: the 5th inductees, Akira Miyawaki",
-    url: "https://www.pref.kyoto.jp/earth-kyoto/en/inductees/5.html",
-    note: "Summary of the method and the number of trees and locations.",
-  },
-  {
-    label: "Wikipedia (German): Akira Miyawaki",
-    url: "https://de.wikipedia.org/wiki/Akira_Miyawaki",
-    note: "Place of birth.",
   },
 ];

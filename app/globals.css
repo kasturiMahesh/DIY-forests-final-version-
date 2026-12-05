@@ -2334,29 +2334,6 @@ header.site .brand {
   font-size: 0.9rem;
   line-height: 1.5;
 }
-.am-note {
-  margin-top: clamp(28px, 4vw, 40px);
-  padding: clamp(18px, 3vw, 28px);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--muted-forest);
-  border-radius: 10px;
-}
-.am-note .am-h3 {
-  margin-top: 0;
-}
-.am-note ul {
-  display: grid;
-  gap: 0.6em;
-  max-width: 68ch;
-  margin: 0 0 1em;
-  padding-left: 1.2em;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-.am-note p:last-child {
-  margin-bottom: 0;
-}
 .am-awards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2377,21 +2354,6 @@ header.site .brand {
   margin-top: 2px;
   font-size: 0.76rem;
   color: var(--ink-soft);
-}
-.am-sources {
-  display: grid;
-  gap: 10px;
-  max-width: 75ch;
-  margin: 0 0 28px;
-  padding: 0;
-  list-style: none;
-  font-size: 0.95rem;
-  color: var(--ink-soft);
-}
-.am-sources a {
-  color: var(--forest-ink);
-  font-weight: 600;
-  text-underline-offset: 3px;
 }
 @media (max-width: 960px) {
   .am-steps,
@@ -2473,13 +2435,29 @@ header.site .brand {
   text-transform: uppercase;
   color: var(--forest-ink);
 }
+/* Licence attribution: required, so it stays, but as fine print over the image corner.
+   forest-dark at 0.8 opacity keeps on-forest text above 4.5:1 even over a white photo pixel. */
 .mc-credit {
-  font-size: 0.78rem;
-  color: var(--ink-soft);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: min(100%, 30rem);
+  padding: 3px 9px 4px;
+  font-size: 0.64rem;
+  line-height: 1.35;
+  text-align: right;
+  color: var(--on-forest);
+  background: rgba(54, 40, 35, 0.8);
+  border-top-left-radius: 6px;
 }
 .mc-credit a {
-  color: var(--forest-ink);
-  text-underline-offset: 3px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mc-credit a:focus-visible {
+  outline-color: #fff;
+  outline-offset: 1px;
 }
 .mc .carousel-controls {
   margin-top: 14px;
@@ -2492,4 +2470,8 @@ header.site .brand {
   .mc-frame {
     aspect-ratio: 4 / 3;
   }
+}
+
+.am-awards + .founder-cta {
+  margin-top: 28px;
 }

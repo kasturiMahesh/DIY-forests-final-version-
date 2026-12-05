@@ -5,19 +5,16 @@ import { SiteShell } from "@/components/SiteShell";
 import {
   MIYAWAKI_AWARDS,
   MIYAWAKI_BIOGRAPHY,
-  MIYAWAKI_CLAIMS,
-  MIYAWAKI_CRITICISM,
   MIYAWAKI_FACTS,
   MIYAWAKI_METHOD_INTRO,
   MIYAWAKI_SLIDES,
-  MIYAWAKI_SOURCES,
   MIYAWAKI_STEPS,
 } from "@/lib/miyawaki-content";
 
 export const metadata: Metadata = {
   title: "Akira Miyawaki — DIY Forests",
   description:
-    "Akira Miyawaki (1928–2021), the Japanese botanist who created the Miyawaki method of growing dense native forests: his life, the method, its critics and his awards.",
+    "Akira Miyawaki (1928–2021), the Japanese botanist who created the Miyawaki method of growing dense native forests: his life, the method and his awards.",
 };
 
 export default function AkiraMiyawakiPage() {
@@ -109,30 +106,6 @@ export default function AkiraMiyawakiPage() {
                 </li>
               ))}
             </ol>
-
-            <h3 className="am-h3">What it claims to achieve</h3>
-            <div className="am-prose">
-              {MIYAWAKI_CLAIMS.map((p) => (
-                <p key={p.slice(0, 40)}>{p}</p>
-              ))}
-            </div>
-
-            <div className="am-note" role="note">
-              <h3 className="am-h3">Criticism and caveats</h3>
-              <p>
-                The method is not uncontested, and the claims above are Miyawaki&apos;s own. Critics
-                have raised several concerns:
-              </p>
-              <ul>
-                {MIYAWAKI_CRITICISM.map((c) => (
-                  <li key={c.slice(0, 40)}>{c}</li>
-                ))}
-              </ul>
-              <p>
-                Supporters see a fast way to restore native cover on damaged land; critics argue the
-                long-term results and the costs deserve closer scrutiny.
-              </p>
-            </div>
           </div>
         </section>
 
@@ -156,33 +129,6 @@ export default function AkiraMiyawakiPage() {
                   </span>
                 </li>
               ))}
-            </ul>
-          </div>
-        </section>
-
-        <hr className="divider" />
-
-        <section id="sources" aria-labelledby="am-sources-heading">
-          <div className="wrap">
-            <div className="section-head">
-              <div>
-                <span className="section-tag">References</span>
-                <h2 id="am-sources-heading">Sources</h2>
-              </div>
-            </div>
-            <ul className="am-sources">
-              {MIYAWAKI_SOURCES.map((s) => (
-                <li key={s.url}>
-                  <a href={s.url} target="_blank" rel="noopener noreferrer">
-                    {s.label}
-                  </a>
-                  {s.note && <span> — {s.note}</span>}
-                </li>
-              ))}
-              <li>
-                Photographs: Wikimedia Commons, each credited and licensed (CC BY-SA 4.0) in the
-                caption under the image.
-              </li>
             </ul>
             <div className="founder-cta">
               <Link className="btn btn-primary" href="/">
