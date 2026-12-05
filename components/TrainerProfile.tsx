@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { TRAINER } from "@/lib/mock-data";
-import { Ted, withTed } from "./Ted";
+import { Ted } from "./Ted";
 
 export function TrainerProfile() {
   // TODO: replace with API call in backend pass
@@ -24,9 +24,9 @@ export function TrainerProfile() {
           <div className="story-label">MEET YOUR TRAINER</div>
           <h2 id="shubhendu-heading">{t.name}</h2>
           <div className="story-copy">
-            <p>{withTed(t.bio)}</p>
+            <p>{t.bio}</p>
           </div>
-          <div className="meta-line">{withTed(t.meta)}</div>
+          <div className="meta-line">{t.meta}</div>
           <div className="milestones" aria-label="Key milestones in Shubhendu Sharma's journey">
             {t.milestones.map((m) =>
               m.href ? (
