@@ -1,8 +1,10 @@
 "use client";
 
+import { useHomePrefix } from "@/lib/use-home-prefix";
 import { BrandMark } from "./Icons";
 
 export function Footer() {
+  const home = useHomePrefix();
   return (
     <footer className="site">
       <div className="wrap">
@@ -25,16 +27,16 @@ export function Footer() {
           <h4>Explore</h4>
           <ul>
             <li>
-              <a href="#trainees">Trainees</a>
+              <a href={`${home}#trainees`}>Trainees</a>
             </li>
             <li>
-              <a href="#programs">Projects</a>
+              <a href={`${home}#programs`}>Projects</a>
             </li>
             <li>
-              <a href="#webinar">Monthly webinar</a>
+              <a href={`${home}#webinar`}>Monthly webinar</a>
             </li>
             <li>
-              <a href="#reviews">Reviews</a>
+              <a href={`${home}#reviews`}>Reviews</a>
             </li>
           </ul>
         </div>

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { TRAINER } from "@/lib/mock-data";
 
 export function TrainerProfile() {
@@ -26,12 +27,22 @@ export function TrainerProfile() {
           </div>
           <div className="meta-line">{t.meta}</div>
           <div className="milestones" aria-label="Key milestones in Shubhendu Sharma's journey">
-            {t.milestones.map((m) => (
-              <div className="milestone" key={m.year}>
-                <span className="milestone-year">{m.year}</span>
-                <span className="milestone-text">{m.text}</span>
-              </div>
-            ))}
+            {t.milestones.map((m) =>
+              m.href ? (
+                <Link className="milestone milestone-link" href={m.href} key={m.year}>
+                  <span className="milestone-year">{m.year}</span>
+                  <span className="milestone-text">{m.text}</span>
+                  <span className="milestone-more" aria-hidden="true">
+                    Read about him →
+                  </span>
+                </Link>
+              ) : (
+                <div className="milestone" key={m.year}>
+                  <span className="milestone-year">{m.year}</span>
+                  <span className="milestone-text">{m.text}</span>
+                </div>
+              ),
+            )}
           </div>
           <div className="founder-cta">
             <a

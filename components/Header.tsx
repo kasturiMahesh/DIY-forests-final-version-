@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useUI } from "@/lib/ui-context";
+import { useHomePrefix } from "@/lib/use-home-prefix";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 
 const NAV = [
@@ -15,6 +16,7 @@ const SPY_IDS = ["videos", "webinar", "trainees", "programs", "reviews"];
 
 export function Header() {
   const { cart, openCart, bump } = useUI();
+  const home = useHomePrefix();
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
 
@@ -33,13 +35,17 @@ export function Header() {
   return (
     <header className="site">
       <div className="wrap nav-row">
-        <a href="#top" className="brand">
+        <a href={`${home}#top`} className="brand">
           <BrandMark />
           <span>DIY Forests</span>
         </a>
         <nav className="nav-links" aria-label="Primary">
           {NAV.map((n) => (
-            <a key={n.id} href={`#${n.id}`} className={active === n.id ? "active" : undefined}>
+            <a
+              key={n.id}
+              href={`${home}#${n.id}`}
+              className={active === n.id ? "active" : undefined}
+            >
               {n.label}
             </a>
           ))}
@@ -74,7 +80,7 @@ export function Header() {
       </div>
       <div className={`mobile-menu${menuOpen ? " open" : ""}`} id="mobileMenu">
         {NAV.map((n) => (
-          <a key={n.id} href={`#${n.id}`} onClick={() => setMenuOpen(false)}>
+          <a key={n.id} href={`${home}#${n.id}`} onClick={() => setMenuOpen(false)}>
             {n.label}
           </a>
         ))}

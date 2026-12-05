@@ -1,4 +1,3 @@
-import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { TrainerProfile } from "@/components/TrainerProfile";
 import { VideosSection } from "@/components/VideosSection";
@@ -6,17 +5,11 @@ import { WebinarSection } from "@/components/WebinarSection";
 import { TraineeCarousel } from "@/components/TraineeCarousel";
 import { ProjectsGallery } from "@/components/ProjectsGallery";
 import { Reviews } from "@/components/Reviews";
-import { Footer } from "@/components/Footer";
-import { CartDrawer } from "@/components/CartDrawer";
-import { ModalHost } from "@/components/ModalHost";
-import { Toast } from "@/components/Toast";
-import { BackToTop } from "@/components/BackToTop";
-import { UIProvider } from "@/lib/ui-context";
+import { SiteShell } from "@/components/SiteShell";
 
 export default function HomePage() {
   return (
-    <UIProvider>
-      <Header />
+    <SiteShell>
       <main id="top">
         <Hero />
         <VideosSection />
@@ -31,11 +24,6 @@ export default function HomePage() {
         <hr className="divider" />
         <Reviews />
       </main>
-      <Footer />
-      <CartDrawer />
-      <ModalHost />
-      <Toast />
-      <BackToTop />
-    </UIProvider>
+    </SiteShell>
   );
 }
