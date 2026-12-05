@@ -6,6 +6,12 @@ import sharp from "sharp";
 import fs from "node:fs";
 
 const force = process.argv.includes("--force");
+const only = (process.argv.find((a) => a.startsWith("--only=")) ?? "")
+  .slice(7)
+  .split(",")
+  .filter(Boolean);
+// Larger files for the featured slot (Ch:1 of each language) and the webinar-page trailer.
+const FEATURED = new Set(["video-1", "video-2", "hi-1", "pa-1"]);
 const OUT = "public/images/videos";
 // [file id, youtube id, expected title]
 const ENTRIES = [
@@ -49,7 +55,6 @@ const ENTRIES = [
   ["video-10", "avFcpMfkkCY", "Ch:9 | Bill of Materials | Forest Creation Tutorials | English"],
   ["video-11", "De-QPlmFOmY", "Ch:10 | Maintenance | Forest Creation Tutorials | English"],
   ["video-12", "8rizP4kmbsQ", "Ch:11 | Growth Monitoring | Forest Creation Tutorials | English"],
-  ["hi-trailer", "OO7taVLhDZU", "ट्रेलर | जंगल निर्माण टुटोरिअल l हिंदी"],
   [
     "hi-1",
     "_fnBXhOkNIY",
@@ -112,6 +117,7 @@ const ENTRIES = [
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const [fileId, id, expected] of ENTRIES) {
+  if (only.length && !only.includes(fileId)) continue;
   const o = await fetch(
     `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`,
   );
@@ -156,7 +162,7 @@ for (const [fileId, id, expected] of ENTRIES) {
     });
   const info = await img
     .resize({
-      width: fileId === "video-1" || fileId === "hi-trailer" ? 960 : 640,
+      width: FEATURED.has(fileId) ? 960 : 640,
       withoutEnlargement: true,
     })
     .webp({ quality: 78 })

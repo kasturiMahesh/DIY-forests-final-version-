@@ -8,15 +8,15 @@ import type { LanguageCode, Video } from "@/lib/types";
 import { PlayIcon } from "./Icons";
 
 /**
- * Videos section: language tabs at section level, then the featured trailer (two columns, same pattern
- * as TrainerProfile) and the grid of chapters for the selected language.
+ * Videos section: language tabs at section level, then the featured video (Ch:1, two columns, same
+ * pattern as TrainerProfile) and the grid of Ch:2 to Ch:11 for the selected language.
  */
 export function VideosSection() {
   const { openModal, closeModal, modal } = useUI();
   const [lang, setLang] = useState<LanguageCode>("en"); // plain session state; could be persisted later
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // TODO: replace with API call in backend pass
-  const { trailer: featured, chapters } = VIDEO_LIBRARY[lang];
+  const [featured, ...chapters] = VIDEO_LIBRARY[lang]; // Ch:1 featured, Ch:2-11 in the grid
 
   const select = (code: LanguageCode) => {
     setLang(code);

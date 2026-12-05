@@ -1704,7 +1704,7 @@ header.site .brand {
   }
 }
 
-/* ---- Videos section (featured trailer reuses .founder-grid / .founder-card from Trainer Profile) ---- */
+/* ---- Videos section (featured video reuses .founder-grid / .founder-card from Trainer Profile) ---- */
 .videos-intro {
   margin: 0.4em 0 0;
   font-size: 1rem;

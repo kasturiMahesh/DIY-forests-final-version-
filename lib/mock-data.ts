@@ -224,8 +224,9 @@ export const TRAINER = {
 
 // Afforestt "Forest Creation Tutorials" playlists, per language. Titles are verbatim from the channel
 // (mixed English / Devanagari / Gurmukhi included). Thumbnail file = /images/videos/<id>.webp.
-// Durations are only known for the English Trailer and Ch:1-6; every other card renders no badge.
-// Punjabi has no trailer of its own, so it reuses the English trailer (same object) as its featured video.
+// Each language is a flat, ordered list of 11 chapters (Ch:1 to Ch:11). Ch:1 is shown as the featured
+// video, Ch:2 to Ch:11 fill the grid. Durations are only known for the English chapters Ch:1-6;
+// every other card renders no badge.
 // TODO: replace with API call in backend pass
 export const LANGUAGES: { code: LanguageCode; label: string; name: string }[] = [
   { code: "en", label: "English", name: "English" },
@@ -238,166 +239,140 @@ const v = (id: string, youtubeId: string, title: string, durationLabel?: string)
   youtubeId,
   title,
   ...(durationLabel ? { durationLabel } : {}),
-  featured: false,
 });
 
-const EN_TRAILER: Video = {
-  ...v("video-1", "8xEZv7Pbes0", "Trailer | Forest Creation Tutorials | English", "0:24"),
-  featured: true,
-};
-
-export const VIDEO_LIBRARY: Record<LanguageCode, { trailer: Video; chapters: Video[] }> = {
-  en: {
-    trailer: EN_TRAILER,
-    chapters: [
-      v(
-        "video-2",
-        "cljOD7vb2lk",
-        "Ch:1 | Introduction to Forest Creation Series | Forest Creation Tutorials | English",
-        "10:28",
-      ),
-      v(
-        "video-3",
-        "tkfTIci6ZiE",
-        "Ch:2 | Forest Survey and Species List | Forest Creation Tutorials | English",
-        "16:40",
-      ),
-      v(
-        "video-4",
-        "p_BHjmh2zlw",
-        "Ch:3 | Nursery Setup and Procurement of Species | Forest Creation Tutorials | English",
-        "24:27",
-      ),
-      v(
-        "video-5",
-        "_F5S7hzB8Xk",
-        "Ch:4 | Site Readiness Check | Forest Creation Tutorials | English",
-        "19:06",
-      ),
-      v(
-        "video-6",
-        "g0Y9WbsQL-c",
-        "Ch:5 | Forest Design Guidelines| Forest Creation Tutorials | English",
-        "7:01",
-      ),
-      v(
-        "video-7",
-        "CD7knPkLDLo",
-        "Ch:6 | Soil Test and Preparation | Forest Creation Tutorials | English",
-        "28:51",
-      ),
-      v(
-        "video-8",
-        "Xq9aWUsijOQ",
-        "Ch:7 | Soil Microbiology: Jeevamrut/ Compost Tea | Forest Creation Tutorials | English",
-      ),
-      v(
-        "video-9",
-        "Zzg4MO1ilqE",
-        "Ch:8 | Plantation and Execution | Forest Creation Tutorials | English",
-      ),
-      v(
-        "video-10",
-        "avFcpMfkkCY",
-        "Ch:9 | Bill of Materials | Forest Creation Tutorials | English",
-      ),
-      v("video-11", "De-QPlmFOmY", "Ch:10 | Maintenance | Forest Creation Tutorials | English"),
-      v(
-        "video-12",
-        "8rizP4kmbsQ",
-        "Ch:11 | Growth Monitoring | Forest Creation Tutorials | English",
-      ),
-    ],
-  },
-  hi: {
-    trailer: {
-      ...v("hi-trailer", "OO7taVLhDZU", "ट्रेलर | जंगल निर्माण टुटोरिअल l हिंदी"),
-      featured: true,
-    },
-    chapters: [
-      v(
-        "hi-1",
-        "_fnBXhOkNIY",
-        "Ch: 1 | Introduction to the Forest Creation Series | Forest Creation Tutorial | Hindi",
-      ),
-      v(
-        "hi-2",
-        "xKh0-_pjre8",
-        "Ch:2 | Forest Survey and Species Listing | Forest Creation Tutorial | Hindi",
-      ),
-      v(
-        "hi-3",
-        "w2ux4i1lWs0",
-        "Ch:3 | Establishing a Nursery and Procuring Species | Forest Creation Tutorial | Hindi",
-      ),
-      v("hi-4", "zrRrTOj7GfY", "Ch:4 | साइट की तैयारी एवं प्रारंभिक जांच | जंगल निर्माण टुटोरिअल | हिंदी"),
-      v("hi-5", "bPoHplafkpI", "Ch:5 | जंगल डिजाइन दिशानिर्देश | जंगल निर्माण टुटोरिअल | हिंदी"),
-      v(
-        "hi-6",
-        "OivNnyeylEE",
-        "Ch:6 | Soil Testing and Preparation | Forest Building Tutorial | Hindi",
-      ),
-      v(
-        "hi-7",
-        "q3Ij4k6uhq4",
-        "Ch:7 | Soil Microbiology (Jeevamrit) | Forest Building Tutorial | Hindi",
-      ),
-      v(
-        "hi-8",
-        "vdeiR5HwcZQ",
-        "Ch:8 | Tree Planting and Management | Forest Creation Tutorial | Hindi",
-      ),
-      v(
-        "hi-9",
-        "PRIcbc17ekY",
-        "Ch:9 | Bill of Materials and Budget | Forest Creation Tutorial | Hindi",
-      ),
-      v("hi-10", "z3B1lK4DyBM", "Ch:10 | जंगल रखरखाव | जंगल निर्माण टुटोरिअल | हिंदी"),
-      v(
-        "hi-11",
-        "EJOKW3_wmrc",
-        "Ch:11 | Standards for Growth Monitoring | Forest Creation Tutorial | Hindi",
-      ),
-    ],
-  },
-  pa: {
-    trailer: EN_TRAILER, // no Punjabi trailer exists: fall back to the English one
-    chapters: [
-      v(
-        "pa-1",
-        "i8GUtDctAAg",
-        "Ch:1 | Introduction to Forest Creation Series | Forest Creation Tutorials | Punjabi",
-      ),
-      v(
-        "pa-2",
-        "PyF_pB8A8NI",
-        "Ch:2 | Forest Survey and Species List | Forest Creation Tutorials | Punjabi",
-      ),
-      v(
-        "pa-3",
-        "iuDctIRuBBs",
-        "Ch:3 | Nursery Setup and Procurement of Species | Forest Creation Tutorials | Punjabi",
-      ),
-      v("pa-4", "zxOivUAb61s", "Ch:4 | Site Readiness Check | Forest Creation Tutorials | Punjabi"),
-      v(
-        "pa-5",
-        "P9ewsZikqcI",
-        "Ch:5 | Forest Design Guidelines| Forest Creation Tutorials | Punjabi",
-      ),
-      v("pa-6", "8QIuXdijCoU", "Ch:6 | Soil Preparation | Forest Creation Tutorials | Punjabi"),
-      v(
-        "pa-7",
-        "XJ65XPNIn7o",
-        "Ch:7 | Soil Microbiology: Jeevamrut/ Compost Tea | Forest Creation Tutorials | Punjabi",
-      ),
-      v(
-        "pa-8",
-        "rNPHoZ4ngPQ",
-        "Ch:8 | Plantation and Execution | Forest Creation Tutorials | Punjabi",
-      ),
-      v("pa-9", "YOmL0Lol3OY", "Ch:9 | Bill of Materials | Forest Creation Tutorials | Punjabi"),
-      v("pa-10", "xcnA9ni4uig", "Ch:10 | Maintenance | Forest Creation Tutorials | Punjabi"),
-      v("pa-11", "TcMam1ZQLHM", "Ch:11 | Growth Monitoring | Forest Creation Tutorials | Punjabi"),
-    ],
-  },
+export const VIDEO_LIBRARY: Record<LanguageCode, Video[]> = {
+  en: [
+    v(
+      "video-2",
+      "cljOD7vb2lk",
+      "Ch:1 | Introduction to Forest Creation Series | Forest Creation Tutorials | English",
+      "10:28",
+    ),
+    v(
+      "video-3",
+      "tkfTIci6ZiE",
+      "Ch:2 | Forest Survey and Species List | Forest Creation Tutorials | English",
+      "16:40",
+    ),
+    v(
+      "video-4",
+      "p_BHjmh2zlw",
+      "Ch:3 | Nursery Setup and Procurement of Species | Forest Creation Tutorials | English",
+      "24:27",
+    ),
+    v(
+      "video-5",
+      "_F5S7hzB8Xk",
+      "Ch:4 | Site Readiness Check | Forest Creation Tutorials | English",
+      "19:06",
+    ),
+    v(
+      "video-6",
+      "g0Y9WbsQL-c",
+      "Ch:5 | Forest Design Guidelines| Forest Creation Tutorials | English",
+      "7:01",
+    ),
+    v(
+      "video-7",
+      "CD7knPkLDLo",
+      "Ch:6 | Soil Test and Preparation | Forest Creation Tutorials | English",
+      "28:51",
+    ),
+    v(
+      "video-8",
+      "Xq9aWUsijOQ",
+      "Ch:7 | Soil Microbiology: Jeevamrut/ Compost Tea | Forest Creation Tutorials | English",
+    ),
+    v(
+      "video-9",
+      "Zzg4MO1ilqE",
+      "Ch:8 | Plantation and Execution | Forest Creation Tutorials | English",
+    ),
+    v("video-10", "avFcpMfkkCY", "Ch:9 | Bill of Materials | Forest Creation Tutorials | English"),
+    v("video-11", "De-QPlmFOmY", "Ch:10 | Maintenance | Forest Creation Tutorials | English"),
+    v("video-12", "8rizP4kmbsQ", "Ch:11 | Growth Monitoring | Forest Creation Tutorials | English"),
+  ],
+  hi: [
+    v(
+      "hi-1",
+      "_fnBXhOkNIY",
+      "Ch: 1 | Introduction to the Forest Creation Series | Forest Creation Tutorial | Hindi",
+    ),
+    v(
+      "hi-2",
+      "xKh0-_pjre8",
+      "Ch:2 | Forest Survey and Species Listing | Forest Creation Tutorial | Hindi",
+    ),
+    v(
+      "hi-3",
+      "w2ux4i1lWs0",
+      "Ch:3 | Establishing a Nursery and Procuring Species | Forest Creation Tutorial | Hindi",
+    ),
+    v("hi-4", "zrRrTOj7GfY", "Ch:4 | साइट की तैयारी एवं प्रारंभिक जांच | जंगल निर्माण टुटोरिअल | हिंदी"),
+    v("hi-5", "bPoHplafkpI", "Ch:5 | जंगल डिजाइन दिशानिर्देश | जंगल निर्माण टुटोरिअल | हिंदी"),
+    v(
+      "hi-6",
+      "OivNnyeylEE",
+      "Ch:6 | Soil Testing and Preparation | Forest Building Tutorial | Hindi",
+    ),
+    v(
+      "hi-7",
+      "q3Ij4k6uhq4",
+      "Ch:7 | Soil Microbiology (Jeevamrit) | Forest Building Tutorial | Hindi",
+    ),
+    v(
+      "hi-8",
+      "vdeiR5HwcZQ",
+      "Ch:8 | Tree Planting and Management | Forest Creation Tutorial | Hindi",
+    ),
+    v(
+      "hi-9",
+      "PRIcbc17ekY",
+      "Ch:9 | Bill of Materials and Budget | Forest Creation Tutorial | Hindi",
+    ),
+    v("hi-10", "z3B1lK4DyBM", "Ch:10 | जंगल रखरखाव | जंगल निर्माण टुटोरिअल | हिंदी"),
+    v(
+      "hi-11",
+      "EJOKW3_wmrc",
+      "Ch:11 | Standards for Growth Monitoring | Forest Creation Tutorial | Hindi",
+    ),
+  ],
+  pa: [
+    v(
+      "pa-1",
+      "i8GUtDctAAg",
+      "Ch:1 | Introduction to Forest Creation Series | Forest Creation Tutorials | Punjabi",
+    ),
+    v(
+      "pa-2",
+      "PyF_pB8A8NI",
+      "Ch:2 | Forest Survey and Species List | Forest Creation Tutorials | Punjabi",
+    ),
+    v(
+      "pa-3",
+      "iuDctIRuBBs",
+      "Ch:3 | Nursery Setup and Procurement of Species | Forest Creation Tutorials | Punjabi",
+    ),
+    v("pa-4", "zxOivUAb61s", "Ch:4 | Site Readiness Check | Forest Creation Tutorials | Punjabi"),
+    v(
+      "pa-5",
+      "P9ewsZikqcI",
+      "Ch:5 | Forest Design Guidelines| Forest Creation Tutorials | Punjabi",
+    ),
+    v("pa-6", "8QIuXdijCoU", "Ch:6 | Soil Preparation | Forest Creation Tutorials | Punjabi"),
+    v(
+      "pa-7",
+      "XJ65XPNIn7o",
+      "Ch:7 | Soil Microbiology: Jeevamrut/ Compost Tea | Forest Creation Tutorials | Punjabi",
+    ),
+    v(
+      "pa-8",
+      "rNPHoZ4ngPQ",
+      "Ch:8 | Plantation and Execution | Forest Creation Tutorials | Punjabi",
+    ),
+    v("pa-9", "YOmL0Lol3OY", "Ch:9 | Bill of Materials | Forest Creation Tutorials | Punjabi"),
+    v("pa-10", "xcnA9ni4uig", "Ch:10 | Maintenance | Forest Creation Tutorials | Punjabi"),
+    v("pa-11", "TcMam1ZQLHM", "Ch:11 | Growth Monitoring | Forest Creation Tutorials | Punjabi"),
+  ],
 };

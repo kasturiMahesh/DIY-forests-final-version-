@@ -85,7 +85,6 @@ export interface Video {
   youtubeId: string;
   /** Omitted when the real length is unknown; the card then shows no badge. */
   durationLabel?: string;
-  featured: boolean;
 }
 
 /** MOCK ONLY (see lib/video-lead.ts): what the video email gate stores in the browser. */
