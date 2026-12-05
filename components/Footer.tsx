@@ -1,5 +1,6 @@
 "use client";
 
+import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useHomePrefix } from "@/lib/use-home-prefix";
 import { BrandMark } from "./Icons";
 
@@ -29,15 +30,19 @@ export function Footer() {
             <li>
               <a href={`${home}#trainees`}>Trainees</a>
             </li>
-            <li>
-              <a href={`${home}#programs`}>Projects</a>
-            </li>
+            {SHOW_PROJECTS_GALLERY && (
+              <li>
+                <a href={`${home}#programs`}>Projects</a>
+              </li>
+            )}
             <li>
               <a href={`${home}#webinar`}>Monthly webinar</a>
             </li>
-            <li>
-              <a href={`${home}#reviews`}>Reviews</a>
-            </li>
+            {SHOW_REVIEWS && (
+              <li>
+                <a href={`${home}#reviews`}>Reviews</a>
+              </li>
+            )}
           </ul>
         </div>
         <div>

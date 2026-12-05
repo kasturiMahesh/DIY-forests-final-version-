@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useUI } from "@/lib/ui-context";
 import { useHomePrefix } from "@/lib/use-home-prefix";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
@@ -9,10 +10,10 @@ const NAV = [
   { id: "videos", label: "Videos" },
   { id: "webinar", label: "Webinar" },
   { id: "trainees", label: "Trainees" },
-  { id: "programs", label: "Projects" },
-  { id: "reviews", label: "Reviews" },
+  ...(SHOW_PROJECTS_GALLERY ? [{ id: "programs", label: "Projects" }] : []),
+  ...(SHOW_REVIEWS ? [{ id: "reviews", label: "Reviews" }] : []),
 ];
-const SPY_IDS = ["videos", "webinar", "trainees", "programs", "reviews"];
+const SPY_IDS = NAV.map((n) => n.id);
 
 export function Header() {
   const { cart, openCart, bump } = useUI();

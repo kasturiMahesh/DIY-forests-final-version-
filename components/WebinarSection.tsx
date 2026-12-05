@@ -84,7 +84,6 @@ export function WebinarSection() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <span className="section-tag">Free to low-cost</span>
             <h2>Monthly webinar</h2>
           </div>
         </div>

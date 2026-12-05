@@ -6,6 +6,7 @@ import { TraineeCarousel } from "@/components/TraineeCarousel";
 import { ProjectsGallery } from "@/components/ProjectsGallery";
 import { Reviews } from "@/components/Reviews";
 import { SiteShell } from "@/components/SiteShell";
+import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 
 export default function HomePage() {
   return (
@@ -19,10 +20,18 @@ export default function HomePage() {
         <WebinarSection />
         <hr className="divider" />
         <TraineeCarousel />
-        <hr className="divider" />
-        <ProjectsGallery />
-        <hr className="divider" />
-        <Reviews />
+        {SHOW_PROJECTS_GALLERY && (
+          <>
+            <hr className="divider" />
+            <ProjectsGallery />
+          </>
+        )}
+        {SHOW_REVIEWS && (
+          <>
+            <hr className="divider" />
+            <Reviews />
+          </>
+        )}
       </main>
     </SiteShell>
   );

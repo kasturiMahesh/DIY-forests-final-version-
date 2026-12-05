@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { COUNTRY_CODES, DEFAULT_COUNTRY_ISO } from "@/lib/country-codes";
 import { cartTotals, formatCartTotals, money } from "@/lib/format";
 import { prefersReducedMotion } from "@/lib/use-drag-scroll";
 import { useUI } from "@/lib/ui-context";
@@ -31,6 +32,9 @@ function fireConfetti() {
 export function CheckoutModal() {
   const { cart, closeModal, openModal } = useUI();
   const [pay, setPay] = useState<string>("upi");
+  // Demo only: kept in local state, never sent anywhere.
+  const [location, setLocation] = useState("");
+  const [countryIso, setCountryIso] = useState(DEFAULT_COUNTRY_ISO);
   const [processing, setProcessing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totals = cartTotals(cart);
@@ -91,17 +95,46 @@ export function CheckoutModal() {
               maxLength={254}
             />
           </label>
-          <label htmlFor="checkoutPhone">
-            Phone number
+          <div className="checkout-field">
+            <label htmlFor="checkoutPhone">Phone number</label>
+            <div className="phone-row">
+              <select
+                id="checkoutCountry"
+                name="countryIso"
+                aria-label="Country calling code"
+                value={countryIso}
+                onChange={(e) => setCountryIso(e.target.value)}
+              >
+                {COUNTRY_CODES.map((c) => (
+                  <option key={c.iso} value={c.iso}>
+                    {c.dial} {c.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                id="checkoutPhone"
+                name="phone"
+                type="tel"
+                autoComplete="tel-national"
+                inputMode="tel"
+                required
+                maxLength={20}
+                pattern={String.raw`[0-9\(\)\s\-]{7,20}`}
+                title="Enter the phone number without the country code"
+              />
+            </div>
+          </div>
+          <label htmlFor="checkoutLocation">
+            Location
             <input
-              id="checkoutPhone"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              inputMode="tel"
+              id="checkoutLocation"
+              name="location"
+              autoComplete="address-level2"
+              placeholder="City, State / Country"
               required
-              pattern={String.raw`[0-9+\(\)\s\-]{7,20}`}
-              title="Enter a valid phone number"
+              maxLength={100}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
             />
           </label>
         </div>

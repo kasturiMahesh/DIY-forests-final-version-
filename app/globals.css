@@ -17,6 +17,8 @@
   --earth: #925943;
   --line: #d6d1c4;
   --white: #ffffff;
+  --ted-red: #e62b1e; /* TED brand red (exact) */
+  --ted-red-text: #c41f16; /* same hue, darkened so small text reaches WCAG AA (>=5.2:1) on the cream surfaces */
   --on-forest: #f7f4ee;
   --on-forest-muted: #e5d8ce;
   --header-bg: rgba(244, 241, 232, 0.92);
@@ -724,19 +726,32 @@ section {
   background: var(--moss-soft);
   color: var(--forest-ink);
 }
+.ted {
+  color: var(--ted-red-text);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.ted-chip {
+  background: var(--white);
+  padding: 0 0.4em;
+  margin-left: 0.1em;
+  border-radius: 4px;
+}
 .checkout-fields {
   display: grid;
   gap: 12px;
   margin: 16px 0 4px;
 }
-.checkout-fields label {
+.checkout-fields label,
+.checkout-field > label {
   display: grid;
   gap: 5px;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink);
 }
-.checkout-fields input {
+.checkout-fields input,
+.checkout-fields select {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -747,7 +762,21 @@ section {
   font: inherit;
   font-size: 0.9rem;
 }
-.checkout-fields input:focus {
+.checkout-field {
+  display: grid;
+  gap: 5px;
+}
+.phone-row {
+  display: grid;
+  grid-template-columns: minmax(0, 8.6rem) minmax(0, 1fr);
+  gap: 8px;
+}
+.checkout-fields select {
+  text-overflow: ellipsis;
+  padding-right: 6px;
+}
+.checkout-fields input:focus,
+.checkout-fields select:focus-visible {
   outline: 3px solid rgba(165, 100, 75, 0.16);
   outline-offset: 2px;
   border-color: var(--forest);
