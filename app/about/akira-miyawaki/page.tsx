@@ -135,6 +135,17 @@ export default function AkiraMiyawakiPage() {
                 Back to DIY Forests
               </Link>
             </div>
+            <p className="am-cite">
+              Biographical information adapted from{" "}
+              <a
+                href="https://en.wikipedia.org/wiki/Akira_Miyawaki"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Wikipedia
+              </a>
+              .
+            </p>
           </div>
         </section>
       </main>

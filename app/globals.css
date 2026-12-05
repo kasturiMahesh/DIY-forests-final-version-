@@ -2033,7 +2033,7 @@ header.site .brand {
   padding-top: clamp(40px, 6vw, 72px);
   padding-bottom: clamp(40px, 6vw, 72px);
 }
-.hero-copy {
+.hero .hero-copy {
   width: clamp(380px, 44%, 540px);
 }
 .hero h1 {
@@ -2042,14 +2042,14 @@ header.site .brand {
   line-height: 1.08;
   color: var(--on-forest);
 }
-.hero-copy p {
+.hero .hero-copy p {
   max-width: 48ch;
   margin: 0 0 0.8em;
   font-size: 1rem;
   line-height: 1.55;
   color: var(--on-forest-muted);
 }
-.hero-copy p:last-child {
+.hero .hero-copy p:last-child {
   margin-bottom: 0;
 }
 @media (max-width: 960px) {
@@ -2075,7 +2075,7 @@ header.site .brand {
     max-width: none;
     padding: 0;
   }
-  .hero-copy {
+  .hero .hero-copy {
     width: auto;
     margin-top: -56px;
     padding: 88px clamp(20px, 4vw, 40px) 36px;
@@ -2503,4 +2503,16 @@ header.site .brand {
 
 .am-awards + .founder-cta {
   margin-top: 28px;
+}
+/* One-line fine-print citation at the foot of the page (same weight as the award notes). */
+.am-cite {
+  margin: 32px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.am-cite a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
