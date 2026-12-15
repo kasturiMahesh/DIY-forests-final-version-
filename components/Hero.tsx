@@ -16,7 +16,11 @@ export function Hero() {
       </HeroBackground>
       <div className="wrap hero-inner">
         <div className="hero-copy">
-          <h1 id="hero-heading">Learn to Grow a Forest</h1>
+          <h1 id="hero-heading">
+            <a className="hero-heading-link" href="#chapter-1">
+              Learn to Grow a Forest
+            </a>
+          </h1>
           <p>
             Imagine a dense, thriving forest growing in your backyard, on a city plot, or even a
             patch of barren land.

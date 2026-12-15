@@ -1,0 +1,164 @@
+// Phase A: User. Phase B2: webinar sessions, bookings, payment-webhook idempotency. Phase B3: video leads + watch events.
+// Money is stored as integer paise (INR x 100) everywhere, matching the payment gateway's units.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id               String                @id @default(cuid())
+  email            String                @unique
+  passwordHash     String
+  name             String?
+  role             Role                  @default(CUSTOMER)
+  bookings         Booking[]
+  /// Admin audit trail: flagged items this user marked as reviewed.
+  reviewedBookings Booking[]             @relation("BookingReviewer")
+  reviewedEvents   PaymentWebhookEvent[] @relation("EventReviewer")
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+}
+
+enum SessionStatus {
+  UPCOMING
+  CLOSED
+  CANCELLED
+}
+
+model WebinarSession {
+  id            String        @id @default(cuid())
+  title         String
+  startsAt      DateTime
+  /// Domestic (India, +91) price per seat BEFORE GST, in paise (14900 = Rs 149.00). 18% GST is added at booking time.
+  pricePaise    Int
+  /// Flat international price in US cents (999 = $9.99), no GST. An independent amount, NOT a conversion of pricePaise.
+  priceUsdCents Int
+  capacity      Int
+  status        SessionStatus @default(UPCOMING)
+  bookings      Booking[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+enum Currency {
+  INR
+  USD
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model Booking {
+  id               String         @id @default(cuid())
+  user             User           @relation(fields: [userId], references: [id])
+  userId           String
+  webinarSession   WebinarSession @relation(fields: [webinarSessionId], references: [id])
+  webinarSessionId String
+
+  /// Immutable price snapshot in MINOR units of `currency` (paise for INR, cents for USD), copied from the session
+  /// when the booking is created and never recalculated. gstAmountMinor is 0 for USD. A database trigger rejects
+  /// any UPDATE that changes these four columns.
+  currency         Currency
+  baseAmountMinor  Int
+  gstAmountMinor   Int
+  totalAmountMinor Int
+
+  phone       String
+  countryCode String
+  location    String
+
+  status            BookingStatus @default(PENDING_PAYMENT)
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?
+  flaggedForReview  Boolean       @default(false)
+  flagReason        String?
+  /// Set when an admin marks the flag as reviewed (acknowledgement only: the status is never changed by this).
+  reviewedAt        DateTime?
+  reviewedBy        User?         @relation("BookingReviewer", fields: [reviewedByUserId], references: [id])
+  reviewedByUserId  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Capacity counting filters by session + status + createdAt.
+  @@index([webinarSessionId, status, createdAt])
+  @@index([userId])
+}
+
+model PaymentWebhookEvent {
+  id               String    @id @default(cuid())
+  /// Idempotency key: the gateway's event id. A second delivery of the same event is skipped.
+  razorpayEventId  String    @unique
+  eventType        String
+  payload          Json
+  /// The booking this event resolved to (null for an unknown order id).
+  bookingId        String?
+  /// Anomalies are recorded here (and on the booking) for a human to review; they are never auto-resolved.
+  flaggedForReview Boolean   @default(false)
+  flagReason       String?
+  reviewedAt       DateTime?
+  reviewedBy       User?     @relation("EventReviewer", fields: [reviewedByUserId], references: [id])
+  reviewedByUserId String?
+  processedAt      DateTime  @default(now())
+}
+
+/// One row per email-gate unlock. Append-only on purpose: the same email unlocking again (new browser, other
+/// language, another day) is a new row; the admin view groups/dedupes by email. Not an account.
+model VideoLead {
+  id         String   @id @default(cuid())
+  /// Trimmed and lowercased, so grouping by email works.
+  email      String
+  /// "en" | "hi" | "pa": the language of the video that was open when the visitor unlocked.
+  language   String
+  unlockedAt DateTime @default(now())
+  /// Coarse IP lookup at the moment of unlock (MaxMind GeoLite2). Null when the database file is absent.
+  country    String?
+  region     String?
+
+  @@index([email])
+  @@index([unlockedAt])
+}
+
+enum VideoEventType {
+  /// Playback started: counts as one view.
+  START
+  /// Periodic ping (about every 30 s) while the video keeps playing.
+  PROGRESS
+  /// Paused, ended or closed.
+  END
+}
+
+/// A watch ping. watchedSeconds is the playing time SINCE THE PREVIOUS PING of the same play (0 on START), so
+/// SUM(watchedSeconds) is the total watch time and COUNT(*) FILTER (type = START) is the view count.
+model VideoViewEvent {
+  id             String         @id @default(cuid())
+  /// The chapter id from lib/mock-data.ts ("video-2", "hi-3", ...; "video-1" is the /webinar trailer).
+  videoId        String
+  language       String
+  eventType      VideoEventType
+  /// Random per-browser id from localStorage. Not an account, not an email; only for per-browser counting.
+  anonSessionId  String
+  watchedSeconds Int
+  country        String?
+  region         String?
+  createdAt      DateTime       @default(now())
+
+  @@index([videoId])
+  @@index([createdAt])
+  @@index([videoId, eventType])
+}

@@ -1,0 +1,77 @@
+import NextAuth, { type DefaultSession } from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import type { Role } from "@prisma/client";
+import { hashPassword, verifyPassword } from "./password";
+import { prisma } from "./prisma";
+
+// Auth.js v5 reads AUTH_URL / AUTH_SECRET. This project's env names are NEXTAUTH_URL / NEXTAUTH_SECRET,
+// so map them across (an explicit AUTH_* value, if someone sets one, wins).
+process.env.AUTH_URL ??= process.env.NEXTAUTH_URL;
+process.env.AUTH_SECRET ??= process.env.NEXTAUTH_SECRET;
+
+declare module "next-auth" {
+  interface User {
+    role: Role;
+  }
+  interface Session {
+    user: { id: string; role: Role } & DefaultSession["user"];
+  }
+}
+declare module "@auth/core/jwt" {
+  interface JWT {
+    id?: string;
+    role?: Role;
+  }
+}
+
+// Verified against when the email is unknown, so "no such user" and "wrong password" take similar time.
+const DUMMY_HASH_PROMISE = hashPassword("not-a-real-password");
+
+/**
+ * Credentials sign-in with JWT sessions. The role travels inside the JWT, so later phases can gate
+ * routes (middleware, route handlers) with `auth()` without a database lookup on every request.
+ * Pages: /account/sign-in (custom). Sign-up is a separate Route Handler that only creates CUSTOMERs.
+ * No OAuth.
+ */
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  session: { strategy: "jwt" },
+  pages: { signIn: "/account/sign-in" }, // our own page replaces the Auth.js default
+  providers: [
+    Credentials({
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        const email =
+          typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : "";
+        const password = typeof credentials?.password === "string" ? credentials.password : "";
+        if (!email || !password) return null;
+
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) {
+          await verifyPassword(password, await DUMMY_HASH_PROMISE);
+          return null;
+        }
+        if (!(await verifyPassword(password, user.passwordHash))) return null;
+
+        return { id: user.id, email: user.email, name: user.name, role: user.role };
+      },
+    }),
+  ],
+  callbacks: {
+    // `user` is only present at sign-in; copy id + role into the token once.
+    jwt({ token, user }) {
+      if (user) {
+        token.id = user.id;
+        token.role = user.role;
+      }
+      return token;
+    },
+    session({ session, token }) {
+      if (token.id) session.user.id = token.id;
+      if (token.role) session.user.role = token.role;
+      return session;
+    },
+  },
+});

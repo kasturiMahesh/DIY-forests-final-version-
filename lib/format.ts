@@ -1,4 +1,4 @@
-import type { CartItem, Currency } from "./types";
+import type { Currency } from "./types";
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_SHORT = [
@@ -36,33 +36,19 @@ export function countdown(target: Date, now: Date) {
   };
 }
 
-export interface CartTotal {
-  currency: Currency;
-  subtotal: number;
-  gst: number;
-  total: number;
+/** "Tue, 15 Dec · 6:30 PM IST": the webinar runs on Indian time, whatever the visitor's time zone. */
+export function formatWebinarDateTimeIST(date: Date): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.weekday}, ${p.day} ${p.month} · ${p.hour}:${p.minute} ${p.dayPeriod} IST`;
 }
-
-export function cartTotals(items: CartItem[]): CartTotal[] {
-  const totals: CartTotal[] = [];
-  items.forEach((item) => {
-    let group = totals.find((t) => t.currency === item.currency);
-    if (!group) {
-      group = { currency: item.currency, subtotal: 0, gst: 0, total: 0 };
-      totals.push(group);
-    }
-    group.subtotal += item.price;
-  });
-  totals.forEach((g) => {
-    g.gst = Math.round(g.subtotal * 0.18);
-    g.total = g.subtotal + g.gst;
-  });
-  return totals;
-}
-
-export const formatCartTotals = (totals: CartTotal[], key: "subtotal" | "gst" | "total") =>
-  totals
-    .map((g) =>
-      totals.length > 1 ? `${g.currency} ${money(g[key], g.currency)}` : money(g[key], g.currency),
-    )
-    .join(" · ");

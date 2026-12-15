@@ -2,14 +2,19 @@
 
 import Image from "next/image";
 import { useEffect, useRef } from "react";
+import { WEBINAR_RESERVE_PATH } from "@/lib/auth-routes";
+import { useRequireSession } from "@/lib/use-require-session";
 import { useFocusTrap } from "@/lib/use-focus-trap";
-import { cartTotals, formatCartTotals, money } from "@/lib/format";
+import { priceCart } from "@/lib/cart-pricing";
+import { formatMinor } from "@/lib/pricing";
 import { useUI } from "@/lib/ui-context";
 import { CartIcon, CloseIcon } from "./Icons";
 
 export function CartDrawer() {
-  const { cart, cartOpen, closeCart, removeFromCart, openModal, modal } = useUI();
-  const totals = cartTotals(cart);
+  const { cart, cartOpen, closeCart, removeFromCart, openModal, modal, countryDial } = useUI();
+  const priced = priceCart(cart, countryDial);
+  const total = priced.total;
+  const requireSession = useRequireSession();
 
   const drawerRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -54,7 +59,7 @@ export function CartDrawer() {
               </p>
             </div>
           ) : (
-            cart.map((item) => (
+            priced.lines.map(({ item, amount }) => (
               <div className="cart-item" key={item.cartId}>
                 <div className="thumb">
                   <Image src={item.art.src} alt={item.art.alt} width={104} height={104} />
@@ -75,7 +80,7 @@ export function CartDrawer() {
                   </button>
                 </div>
                 <div className="price-col">
-                  <span className="price">{money(item.price, item.currency)}</span>
+                  <span className="price">{formatMinor(amount.currency, amount.baseMinor)}</span>
                 </div>
               </div>
             ))
@@ -84,19 +89,33 @@ export function CartDrawer() {
         <div className="cart-summary" style={{ display: cart.length ? "block" : "none" }}>
           <div className="cart-row">
             <span>Subtotal</span>
-            <span>{formatCartTotals(totals, "subtotal")}</span>
+            <span>{total ? formatMinor(total.currency, total.baseMinor) : ""}</span>
           </div>
           <div className="cart-row">
-            <span>GST (18%)</span>
-            <span>{formatCartTotals(totals, "gst")}</span>
+            <span>{total?.currency === "INR" ? "GST (18%)" : "GST"}</span>
+            <span>
+              {total
+                ? total.currency === "INR"
+                  ? formatMinor("INR", total.gstMinor)
+                  : "None"
+                : ""}
+            </span>
           </div>
           <div className="cart-row total">
             <span>Total</span>
-            <span className="price">{formatCartTotals(totals, "total")}</span>
+            <span className="price">
+              {total ? formatMinor(total.currency, total.totalMinor) : ""}
+            </span>
           </div>
           <button
             className="btn btn-primary btn-block"
-            onClick={(e) => cart.length && openModal({ kind: "checkout" }, e.currentTarget)}
+            onClick={async (e) => {
+              if (!cart.length) return;
+              const trigger = e.currentTarget;
+              // Checkout needs an account too (the session may have ended since the seat was reserved).
+              if (!(await requireSession(WEBINAR_RESERVE_PATH))) return;
+              openModal({ kind: "checkout" }, trigger);
+            }}
           >
             Proceed to checkout
           </button>

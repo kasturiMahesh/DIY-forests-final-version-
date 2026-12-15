@@ -5,10 +5,8 @@ import { BrandMark } from "@/components/Icons";
 import { ModalHost } from "@/components/ModalHost";
 import { WebinarTrailer } from "@/components/webinar/WebinarTrailer";
 import { UIProvider } from "@/lib/ui-context";
-import { StickyBooking } from "@/components/webinar/StickyBooking";
-import { WebinarCountdown } from "@/components/WebinarSection";
-import { formatWebinarDateTime, money } from "@/lib/format";
-import { WEBINAR, WEBINAR_RESOURCES } from "@/lib/mock-data";
+import { HeroLive, QaLive, StickyLive } from "@/components/webinar/LiveWebinar";
+import { WEBINAR_RESOURCES } from "@/lib/mock-data";
 import "../webinar.css";
 
 export const metadata: Metadata = {
@@ -22,14 +20,7 @@ export const viewport: Viewport = {
   themeColor: "#F4F1E8",
 };
 
-const RESERVE_URL = "/?reserve=webinar#webinar";
-
 export default function WebinarPage() {
-  // TODO: replace with API call in backend pass
-  const w = WEBINAR;
-  const date = formatWebinarDateTime(new Date(w.startsAt));
-  const price = money(w.price);
-
   return (
     <UIProvider>
       <div className="wp">
@@ -59,19 +50,7 @@ export default function WebinarPage() {
                   Explore the basics of the Miyawaki Method through practical examples before
                   joining our live Q&amp;A webinar.
                 </p>
-                <div className="event-meta">
-                  <span>{date}</span>
-                  <span>{w.format}</span>
-                  <span>{price}</span>
-                </div>
-                <WebinarCountdown
-                  className="countdown"
-                  statusClassName="countdown-status"
-                  itemClassName="countdown-item"
-                />
-                <Link className="wbtn" href={RESERVE_URL}>
-                  Reserve My Seat — {price}
-                </Link>
+                <HeroLive />
               </div>
               <div className="hero-image">
                 {/* Same email-gated player as the home page: no iframe until the gate is passed. */}
@@ -123,17 +102,7 @@ export default function WebinarPage() {
                   creation, training options, or how to get started.
                 </p>
               </div>
-              <div className="qa-details">
-                <div>
-                  <strong>{date}</strong>
-                  <br />
-                  <span>Live online</span>
-                </div>
-                <span className="qa-price">{price}</span>
-                <Link className="wbtn" href={RESERVE_URL}>
-                  Reserve My Seat
-                </Link>
-              </div>
+              <QaLive />
             </div>
           </section>
         </main>
@@ -143,7 +112,7 @@ export default function WebinarPage() {
             <Link href="/">Return to DIY Forests</Link>
           </div>
         </footer>
-        <StickyBooking date={date} price={price} reserveUrl={RESERVE_URL} />
+        <StickyLive />
       </div>
       <ModalHost />
     </UIProvider>

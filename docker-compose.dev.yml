@@ -1,0 +1,27 @@
+# Local development database ONLY. Not for production.
+# Start:  docker compose -f docker-compose.dev.yml up -d
+# Stop:   docker compose -f docker-compose.dev.yml down        (data kept in the named volume)
+# Wipe:   docker compose -f docker-compose.dev.yml down -v     (deletes the data)
+name: diyforests-next
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: diyforests-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: diyforests
+      POSTGRES_PASSWORD: diyforests_dev_password # dev-only credential, matches .env.example
+      POSTGRES_DB: diyforests_next
+    ports:
+      - "127.0.0.1:5432:5432" # bound to localhost only; change the left side to 5433 if 5432 is taken
+    volumes:
+      - diyforests-next-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U diyforests -d diyforests_next"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  diyforests-next-pg-data:

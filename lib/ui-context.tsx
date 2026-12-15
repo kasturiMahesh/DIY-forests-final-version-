@@ -4,19 +4,21 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import type { CartItem, Trainee, Video } from "./types";
-import { WEBINAR } from "./mock-data";
+import { COUNTRY_CODES, DEFAULT_COUNTRY_ISO } from "./country-codes";
+import type { WebinarInfo } from "./webinar-info";
 import { focusSafe } from "./use-focus-trap";
 
 export type ModalState =
   | null
   | { kind: "checkout" }
-  | { kind: "success"; name: string; itemCount: number }
+  | { kind: "success"; name: string; email: string }
   | { kind: "trainee"; trainee: Trainee }
   | { kind: "video"; video: Video };
 
@@ -33,8 +35,15 @@ interface UIContextValue {
   openModal: (m: Exclude<ModalState, null>, trigger?: HTMLElement | null) => void;
   closeModal: () => void;
   toast: { text: string; show: boolean };
+  /** The real bookable session (null while loading or when none is scheduled). */
+  webinar: WebinarInfo | null;
+  webinarStatus: "loading" | "ready" | "error";
+  refreshWebinar: () => Promise<void>;
   seatsLeft: number;
-  reserveSeat: () => boolean;
+  /** Country selected at checkout; drives the live price preview (INR + GST for +91, else flat USD). */
+  countryIso: string;
+  setCountryIso: (iso: string) => void;
+  countryDial: string;
 }
 
 const UIContext = createContext<UIContextValue | null>(null);
@@ -45,15 +54,17 @@ export function useUI() {
   return ctx;
 }
 
-/** Cart, modal, toast and seat state. Client-side only, no persistence (backend pass will own this). */
+/** Cart, modal, toast and live webinar state. The cart is client-side only; seats come from the server. */
 export function UIProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [bump, setBump] = useState(0);
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState({ text: "Added to cart", show: false });
-  // TODO: replace with API call in backend pass (live seat availability)
-  const [seatsLeft, setSeatsLeft] = useState(WEBINAR.seatsLeft);
+  const [webinar, setWebinar] = useState<WebinarInfo | null>(null);
+  const [webinarStatus, setWebinarStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [countryIso, setCountryIso] = useState(DEFAULT_COUNTRY_ISO);
+  const countryDial = COUNTRY_CODES.find((c) => c.iso === countryIso)?.dial ?? "+91";
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null); // what opened the current modal
   const cartReturn = useRef<HTMLElement | null>(null); // what opened the cart drawer
@@ -92,16 +103,25 @@ export function UIProvider({ children }: { children: ReactNode }) {
     [showToast, openCart],
   );
 
-  const removeFromCart = useCallback(
-    (cartId: string) => {
-      const item = cart.find((x) => x.cartId === cartId);
-      if (!item) return;
-      setCart((c) => c.filter((x) => x.cartId !== cartId));
-      // Removing a webinar seat gives the seat back (in-memory only).
-      if (item.productId === "webinar") setSeatsLeft((s) => Math.min(WEBINAR.seatsTotal, s + 1));
-    },
-    [cart],
-  );
+  const removeFromCart = useCallback((cartId: string) => {
+    setCart((c) => c.filter((x) => x.cartId !== cartId));
+  }, []);
+
+  const refreshWebinar = useCallback(async () => {
+    try {
+      const res = await fetch("/api/webinar", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { webinar: WebinarInfo | null };
+      setWebinar(data.webinar);
+      setWebinarStatus("ready");
+    } catch {
+      setWebinarStatus((s) => (s === "ready" ? s : "error"));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshWebinar();
+  }, [refreshWebinar]);
 
   const openModal = useCallback((m: Exclude<ModalState, null>, trigger?: HTMLElement | null) => {
     // A modal that replaces another (checkout -> success) keeps the original opener.
@@ -118,12 +138,6 @@ export function UIProvider({ children }: { children: ReactNode }) {
     focusSafe(el);
   }, []);
 
-  const reserveSeat = useCallback(() => {
-    if (seatsLeft <= 0) return false;
-    setSeatsLeft((s) => s - 1);
-    return true;
-  }, [seatsLeft]);
-
   const value = useMemo<UIContextValue>(
     () => ({
       cart,
@@ -138,8 +152,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openModal,
       closeModal,
       toast,
-      seatsLeft,
-      reserveSeat,
+      webinar,
+      webinarStatus,
+      refreshWebinar,
+      seatsLeft: webinar?.seatsLeft ?? 0,
+      countryIso,
+      setCountryIso,
+      countryDial,
     }),
     [
       cart,
@@ -153,8 +172,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openModal,
       closeModal,
       toast,
-      seatsLeft,
-      reserveSeat,
+      webinar,
+      webinarStatus,
+      refreshWebinar,
+      countryIso,
+      countryDial,
     ],
   );
 

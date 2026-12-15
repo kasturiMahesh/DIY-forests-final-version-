@@ -26,7 +26,6 @@ export default function AkiraMiyawakiPage() {
             <Link href="/" className="am-back">
               ← Back to home
             </Link>
-            <span className="section-tag">Botanist</span>
             <h1>Akira Miyawaki</h1>
             <p className="am-dates">1928 – 2021</p>
             <p className="am-lede">Japanese botanist, creator of the Miyawaki method</p>
@@ -48,7 +47,6 @@ export default function AkiraMiyawakiPage() {
           <div className="wrap">
             <div className="section-head">
               <div>
-                <span className="section-tag">His life</span>
                 <h2 id="am-bio-heading">Biography</h2>
               </div>
             </div>
@@ -84,7 +82,6 @@ export default function AkiraMiyawakiPage() {
           <div className="wrap">
             <div className="section-head">
               <div>
-                <span className="section-tag">His work</span>
                 <h2 id="am-method-heading">The Miyawaki method</h2>
               </div>
             </div>
@@ -115,7 +112,6 @@ export default function AkiraMiyawakiPage() {
           <div className="wrap">
             <div className="section-head">
               <div>
-                <span className="section-tag">Honours</span>
                 <h2 id="am-awards-heading">Recognition</h2>
               </div>
             </div>

@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { COUNTRY_CODES, DEFAULT_COUNTRY_ISO } from "@/lib/country-codes";
-import { cartTotals, formatCartTotals, money } from "@/lib/format";
+import { useState, type FormEvent } from "react";
+import { useSession } from "next-auth/react";
+import { COUNTRY_CODES } from "@/lib/country-codes";
+import { WEBINAR_RESERVE_PATH } from "@/lib/auth-routes";
+import type { BookingView, PaymentInfo } from "@/lib/booking-service";
+import { priceCart } from "@/lib/cart-pricing";
+import { formatMinor } from "@/lib/pricing";
+import { useRequireSession } from "@/lib/use-require-session";
 import { prefersReducedMotion } from "@/lib/use-drag-scroll";
 import { useUI } from "@/lib/ui-context";
-import { CloseIcon, PAY_ICONS } from "../Icons";
-
-const PAY_METHODS = [
-  { id: "upi", label: "UPI" },
-  { id: "card", label: "Card" },
-  { id: "netbanking", label: "Netbanking" },
-] as const;
+import { CloseIcon } from "../Icons";
+import { RazorpayPayment } from "./RazorpayPayment";
+import { SimulatedPayment } from "./SimulatedPayment";
 
 function fireConfetti() {
   if (prefersReducedMotion()) return;
@@ -28,28 +29,94 @@ function fireConfetti() {
   }
 }
 
-/** Demo-only order summary. No payment, no network call, nothing persisted. */
+type FieldErrors = Partial<Record<"phone" | "countryCode" | "location", string>>;
+type Phase = { kind: "form" } | { kind: "pay"; booking: BookingView; payment: PaymentInfo };
+
+/**
+ * Real checkout: creates a PENDING_PAYMENT booking (the seat is held for 15 minutes), then hands over to the
+ * payment step. The price shown here is a preview computed from the selected country code; the server
+ * recomputes the amount itself when the booking is created.
+ */
 export function CheckoutModal() {
-  const { cart, closeModal, openModal } = useUI();
-  const [pay, setPay] = useState<string>("upi");
-  // Demo only: kept in local state, never sent anywhere.
+  const {
+    cart,
+    closeModal,
+    openModal,
+    clearCart,
+    countryIso,
+    setCountryIso,
+    countryDial,
+    refreshWebinar,
+  } = useUI();
+  const { data: session } = useSession();
+  const requireSession = useRequireSession();
   const [location, setLocation] = useState("");
-  const [countryIso, setCountryIso] = useState(DEFAULT_COUNTRY_ISO);
-  const [processing, setProcessing] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const totals = cartTotals(cart);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState("");
+  const [phase, setPhase] = useState<Phase>({ kind: "form" });
 
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const priced = priceCart(cart, countryDial);
+  const total = priced.total;
+  const inr = total?.currency === "INR";
+  const accountName = session?.user?.name ?? "";
+  const accountEmail = session?.user?.email ?? "";
 
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const name = String(new FormData(e.currentTarget).get("name") ?? "").trim();
-    setProcessing(true);
-    // TODO: replace with API call in backend pass (create order / payment intent)
-    timer.current = setTimeout(() => {
-      openModal({ kind: "success", name, itemCount: cart.length });
-      fireConfetti();
-    }, 900);
+    const item = cart.find((i) => i.productId === "webinar");
+    if (!item || busy) return;
+    const phone = String(new FormData(e.currentTarget).get("phone") ?? "").trim();
+    setErrors({});
+    setFormError("");
+    // Last check before booking: the session may have expired while the form was open.
+    if (!(await requireSession(WEBINAR_RESERVE_PATH))) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          phone,
+          countryCode: countryDial,
+          location,
+          sessionId: item.sessionId,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        booking?: BookingView;
+        payment?: PaymentInfo | null;
+        error?: { code: string; message: string; fields?: FieldErrors };
+      };
+      if (!res.ok || !data.ok || !data.booking) {
+        setErrors(data.error?.fields ?? {});
+        setFormError(
+          data.error?.fields
+            ? ""
+            : (data.error?.message ?? "Something went wrong. Please try again."),
+        );
+        if (data.error?.code === "sold_out") void refreshWebinar();
+        setBusy(false);
+        return;
+      }
+      if (!data.payment) {
+        setFormError("This booking can no longer be paid. Please start again.");
+        setBusy(false);
+        return;
+      }
+      setPhase({ kind: "pay", booking: data.booking, payment: data.payment });
+    } catch {
+      setFormError("We couldn't reach the server. Check your connection and try again.");
+    }
+    setBusy(false);
+  };
+
+  const onConfirmed = () => {
+    clearCart();
+    void refreshWebinar();
+    openModal({ kind: "success", name: accountName || accountEmail, email: accountEmail });
+    fireConfetti();
   };
 
   return (
@@ -57,124 +124,161 @@ export function CheckoutModal() {
       <button className="icon-btn close-x" onClick={closeModal} aria-label="Close" data-autofocus>
         <CloseIcon />
       </button>
-      <h3>Order summary</h3>
-      <p style={{ marginBottom: 6 }}>Review before payment.</p>
-      {cart.map((item) => (
-        <div className="order-line" key={item.cartId}>
-          <span>
-            {item.title}
-            <small>{item.meta}</small>
-          </span>
-          <span>{money(item.price, item.currency)}</span>
-        </div>
-      ))}
-      {totals.map((g) => (
-        <div className="order-line" key={g.currency}>
-          <span>GST (18%){totals.length > 1 ? ` (${g.currency})` : ""}</span>
-          <span>{money(g.gst, g.currency)}</span>
-        </div>
-      ))}
-      <div className="order-total">
-        <span>Total</span>
-        <span>{formatCartTotals(totals, "total")}</span>
-      </div>
-      <form onSubmit={onSubmit}>
-        <div className="checkout-fields">
-          <label htmlFor="checkoutName">
-            Full name
-            <input id="checkoutName" name="name" autoComplete="name" required maxLength={100} />
-          </label>
-          <label htmlFor="checkoutEmail">
-            Email address
-            <input
-              id="checkoutEmail"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              maxLength={254}
-            />
-          </label>
-          <div className="checkout-field">
-            <label htmlFor="checkoutPhone">Phone number</label>
-            <div className="phone-row">
-              <select
-                id="checkoutCountry"
-                name="countryIso"
-                aria-label="Country calling code"
-                value={countryIso}
-                onChange={(e) => setCountryIso(e.target.value)}
-              >
-                {COUNTRY_CODES.map((c) => (
-                  <option key={c.iso} value={c.iso}>
-                    {c.dial} {c.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                id="checkoutPhone"
-                name="phone"
-                type="tel"
-                autoComplete="tel-national"
-                inputMode="tel"
-                required
-                maxLength={20}
-                pattern={String.raw`[0-9\(\)\s\-]{7,20}`}
-                title="Enter the phone number without the country code"
-              />
+      {phase.kind === "pay" && phase.payment.mode === "razorpay" ? (
+        <RazorpayPayment
+          booking={phase.booking}
+          payment={phase.payment}
+          name={accountName}
+          email={accountEmail}
+          onConfirmed={onConfirmed}
+          onRetry={() => {
+            setPhase({ kind: "form" });
+            void refreshWebinar();
+          }}
+        />
+      ) : phase.kind === "pay" ? (
+        <SimulatedPayment
+          booking={phase.booking}
+          payment={phase.payment}
+          onConfirmed={onConfirmed}
+          onRetry={() => {
+            setPhase({ kind: "form" });
+            void refreshWebinar();
+          }}
+        />
+      ) : (
+        <>
+          <h3>Order summary</h3>
+          <p style={{ marginBottom: 6 }}>Review before payment.</p>
+          {priced.lines.map(({ item, amount }) => (
+            <div className="order-line" key={item.cartId}>
+              <span>
+                {item.title}
+                <small>{item.meta}</small>
+              </span>
+              <span>{formatMinor(amount.currency, amount.baseMinor)}</span>
             </div>
-          </div>
-          <label htmlFor="checkoutLocation">
-            Location
-            <input
-              id="checkoutLocation"
-              name="location"
-              autoComplete="address-level2"
-              placeholder="City, State / Country"
-              required
-              maxLength={100}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
-          </label>
-        </div>
-        <p
-          style={{ fontSize: ".82rem", fontWeight: 600, color: "var(--ink)", margin: "16px 0 4px" }}
-        >
-          Payment method
-        </p>
-        <div className="pay-methods" role="group" aria-label="Payment method">
-          {PAY_METHODS.map((m) => (
-            <button
-              type="button"
-              key={m.id}
-              className={`pay-chip${pay === m.id ? " is-selected" : ""}`}
-              aria-pressed={pay === m.id}
-              onClick={() => setPay(m.id)}
-            >
-              {PAY_ICONS[m.id]}
-              {m.label}
-            </button>
           ))}
-        </div>
-        <button
-          className="btn btn-primary btn-block"
-          style={{ marginTop: 18 }}
-          type="submit"
-          disabled={processing}
-        >
-          {processing ? "Processing…" : "Complete demo booking"}
-        </button>
-      </form>
-      <p style={{ fontSize: ".76rem", textAlign: "center", margin: "12px 0 0" }}>
-        Demo only: no real payment or booking is processed.
-      </p>
+          {total && (
+            <div className="order-line">
+              <span>{inr ? "GST (18%)" : "GST"}</span>
+              <span>{inr ? formatMinor("INR", total.gstMinor) : "None"}</span>
+            </div>
+          )}
+          <div className="order-total">
+            <span>Total{total ? ` (${total.currency})` : ""}</span>
+            <span data-testid="checkout-total">
+              {total ? formatMinor(total.currency, total.totalMinor) : ""}
+            </span>
+          </div>
+          <form onSubmit={onSubmit} noValidate={false}>
+            {formError && (
+              <p className="auth-error auth-error-form" role="alert">
+                {formError}
+              </p>
+            )}
+            <div className="checkout-fields">
+              <label htmlFor="checkoutName">
+                Full name
+                <input
+                  id="checkoutName"
+                  name="name"
+                  value={accountName}
+                  readOnly
+                  aria-readonly="true"
+                />
+              </label>
+              <label htmlFor="checkoutEmail">
+                Email address
+                <input
+                  id="checkoutEmail"
+                  name="email"
+                  type="email"
+                  value={accountEmail}
+                  readOnly
+                  aria-readonly="true"
+                />
+              </label>
+              <p className="checkout-note">
+                Your booking confirmation will be sent to this email, the one on your account.
+              </p>
+              <div className="checkout-field">
+                <label htmlFor="checkoutPhone">Phone number</label>
+                <div className="phone-row">
+                  <select
+                    id="checkoutCountry"
+                    name="countryIso"
+                    aria-label="Country calling code"
+                    value={countryIso}
+                    onChange={(e) => setCountryIso(e.target.value)}
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.iso} value={c.iso}>
+                        {c.dial} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    id="checkoutPhone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    required
+                    maxLength={20}
+                    pattern={String.raw`[0-9\(\)\s\-]{6,20}`}
+                    title="Enter the phone number without the country code"
+                  />
+                </div>
+                {(errors.phone || errors.countryCode) && (
+                  <p className="auth-error" role="alert">
+                    {errors.phone ?? errors.countryCode}
+                  </p>
+                )}
+              </div>
+              <label htmlFor="checkoutLocation">
+                Location
+                <input
+                  id="checkoutLocation"
+                  name="location"
+                  autoComplete="address-level2"
+                  placeholder="City, State / Country"
+                  required
+                  maxLength={100}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                />
+                {errors.location && (
+                  <span className="auth-error" role="alert">
+                    {errors.location}
+                  </span>
+                )}
+              </label>
+            </div>
+            <button
+              className="btn btn-primary btn-block"
+              style={{ marginTop: 18 }}
+              type="submit"
+              disabled={busy || !cart.length}
+            >
+              {busy
+                ? "Reserving your seat…"
+                : total
+                  ? `Continue to payment · ${formatMinor(total.currency, total.totalMinor)}`
+                  : "Continue to payment"}
+            </button>
+          </form>
+          <p style={{ fontSize: ".76rem", textAlign: "center", margin: "12px 0 0" }}>
+            Your seat is held for 15 minutes while you pay.
+          </p>
+        </>
+      )}
     </>
   );
 }
 
-export function SuccessModal({ name, itemCount }: { name: string; itemCount: number }) {
-  const { closeModal, closeCart, clearCart } = useUI();
+export function SuccessModal({ name, email }: { name: string; email: string }) {
+  const { closeModal, closeCart } = useUI();
   return (
     <>
       <button className="icon-btn close-x" onClick={closeModal} aria-label="Close">
@@ -191,15 +295,14 @@ export function SuccessModal({ name, itemCount }: { name: string; itemCount: num
             strokeLinejoin="round"
           />
         </svg>
-        <h3>Demo booking complete</h3>
+        <h3>Booking confirmed</h3>
         <p>
-          {`Thanks, ${name}. Your demo checkout includes ${itemCount} item${itemCount > 1 ? "s" : ""}. No payment was taken and no booking was submitted.`}
+          {`Thanks, ${name}. Your seat is confirmed. A confirmation has been sent to ${email}. You can see it any time under My bookings.`}
         </p>
         <button
           className="btn btn-primary btn-block"
           data-autofocus
           onClick={() => {
-            clearCart();
             closeModal();
             closeCart();
           }}

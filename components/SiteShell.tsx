@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AuthProvider } from "./AuthProvider";
 import { UIProvider } from "@/lib/ui-context";
 import { BackToTop } from "./BackToTop";
 import { CartDrawer } from "./CartDrawer";
@@ -10,14 +11,16 @@ import { Toast } from "./Toast";
 /** Shared page chrome: header + footer + cart drawer, modals, toast and back-to-top. */
 export function SiteShell({ children }: { children: ReactNode }) {
   return (
-    <UIProvider>
-      <Header />
-      {children}
-      <Footer />
-      <CartDrawer />
-      <ModalHost />
-      <Toast />
-      <BackToTop />
-    </UIProvider>
+    <AuthProvider>
+      <UIProvider>
+        <Header />
+        {children}
+        <Footer />
+        <CartDrawer />
+        <ModalHost />
+        <Toast />
+        <BackToTop />
+      </UIProvider>
+    </AuthProvider>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useUI } from "@/lib/ui-context";
 import { useHomePrefix } from "@/lib/use-home-prefix";
+import { AccountMenu, MobileAccountLinks } from "./account/AccountMenu";
 import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 
 const NAV = [
@@ -52,6 +53,7 @@ export function Header() {
           ))}
         </nav>
         <div className="nav-right">
+          <AccountMenu />
           <button
             key={bump}
             className={`icon-toggle cart-btn${bump ? " bump" : ""}`}
@@ -85,6 +87,7 @@ export function Header() {
             {n.label}
           </a>
         ))}
+        <MobileAccountLinks onNavigate={() => setMenuOpen(false)} />
       </div>
     </header>
   );

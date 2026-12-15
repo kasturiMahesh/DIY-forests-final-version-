@@ -217,7 +217,7 @@ export const TRAINER = {
   milestones: [
     { year: "2008", text: "Met Akira Miyawaki", href: "/about/akira-miyawaki" },
     { year: "2009", text: "Worked with Miyawaki's team" },
-    { year: "2011", text: "Founded Afforestt" },
+    { year: "2011", text: "Found Afforestt" },
   ],
   tedUrl: "https://www.ted.com/speakers/shubhendu_sharma",
 };

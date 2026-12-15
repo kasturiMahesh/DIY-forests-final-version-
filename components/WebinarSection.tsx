@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { countdown, formatWebinarDateTime, money } from "@/lib/format";
+import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
+import { WEBINAR_RESERVE_PATH } from "@/lib/auth-routes";
+import { useRequireSession } from "@/lib/use-require-session";
+import { countdown, formatWebinarDateTimeIST } from "@/lib/format";
+import { formatMinor } from "@/lib/pricing";
 import { WEBINAR } from "@/lib/mock-data";
 import { useUI } from "@/lib/ui-context";
 
@@ -10,10 +14,13 @@ export function WebinarCountdown({
   className,
   statusClassName,
   itemClassName,
+  startsAt = WEBINAR.startsAt,
 }: {
   className: string;
   statusClassName: string;
   itemClassName: string;
+  /** Defaults to the static page copy; the home section passes the real session time. */
+  startsAt?: string;
 }) {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
@@ -25,7 +32,7 @@ export function WebinarCountdown({
 
   const label = "Time until the webinar";
   if (!now) return <div className={className} aria-label={label} aria-live="off" />;
-  const c = countdown(new Date(WEBINAR.startsAt), now);
+  const c = countdown(new Date(startsAt), now);
   if (c.complete)
     return (
       <div className={statusClassName} aria-label={label} aria-live="off">
@@ -51,33 +58,45 @@ export function WebinarCountdown({
 }
 
 export function WebinarSection() {
-  const { seatsLeft, reserveSeat, addToCart } = useUI();
-  // TODO: replace with API call in backend pass
-  const w = WEBINAR;
-  const date = formatWebinarDateTime(new Date(w.startsAt));
-  const pct = Math.max(4, Math.round((seatsLeft / w.seatsTotal) * 100));
-  const soldOut = seatsLeft <= 0;
+  const { webinar, webinarStatus, seatsLeft, cart, addToCart, openCart } = useUI();
+  const { status } = useSession();
+  const requireSession = useRequireSession();
+  const autoReserved = useRef(false);
+  const w = webinar;
+  const date = w ? formatWebinarDateTimeIST(new Date(w.startsAt)) : "";
+  const pct = w ? Math.max(4, Math.round((seatsLeft / w.capacity) * 100)) : 0;
+  const soldOut = !!w && seatsLeft <= 0;
 
-  const onReserve = (trigger?: HTMLElement | null) => {
-    if (!reserveSeat()) return;
+  const onReserve = async (trigger?: HTMLElement | null) => {
+    if (!w) return;
+    // Booking needs an account: signed-out visitors go to sign-in and come back to this same flow.
+    if (!(await requireSession(WEBINAR_RESERVE_PATH))) return;
+    if (seatsLeft <= 0) return;
+    // One webinar seat per cart: if it is already there, just show the cart.
+    if (cart.some((i) => i.productId === "webinar")) return openCart(trigger);
     addToCart(
       {
         title: w.title,
-        price: w.price,
-        currency: "INR",
+        prices: { pricePaise: w.pricePaise, priceUsdCents: w.priceUsdCents },
+        sessionId: w.id,
         meta: date,
-        art: w.thumbnail,
+        art: WEBINAR.thumbnail,
         productId: "webinar",
       },
       trigger,
     );
   };
 
-  // The reference opens the page with ?reserve=webinar to auto-click "Reserve my seat".
+  // The reference opens the page with ?reserve=webinar to auto-click "Reserve my seat". Wait until the
+  // session state is known, then run once (so a signed-out visitor is sent to sign-in, and a signed-in
+  // one gets the seat reserved).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("reserve") === "webinar") onReserve(null);
+    if (status === "loading" || !w || autoReserved.current) return;
+    if (new URLSearchParams(window.location.search).get("reserve") !== "webinar") return;
+    autoReserved.current = true;
+    void onReserve(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [status, w]);
 
   return (
     <section id="webinar">
@@ -85,6 +104,7 @@ export function WebinarSection() {
         <div className="section-head">
           <div>
             <h2>Monthly webinar</h2>
+            <p className="videos-intro">Monthly Webinar for All the Forest Enthusiasts</p>
           </div>
         </div>
         <div className="webinar-banner">
@@ -117,30 +137,44 @@ export function WebinarSection() {
                 <span className="pulse-dot" />
                 NEXT WEBINAR
               </span>
-              <h3>{date}</h3>
+              <h3>
+                {w ? date : webinarStatus === "loading" ? "Loading…" : "No webinar scheduled yet"}
+              </h3>
               <p style={{ marginBottom: ".3em" }}>
                 An open Q&amp;A introduction to the Miyawaki Method.
               </p>
-              <WebinarCountdown
-                className="webinar-countdown"
-                statusClassName="webinar-countdown-status"
-                itemClassName="webinar-countdown-item"
-              />
-              <div className="seat-bar">
-                <div className="seat-bar-fill" style={{ width: `${pct}%` }} />
-              </div>
-              <span style={{ fontSize: ".8rem", fontWeight: 600, color: "var(--ochre)" }}>
-                {seatsLeft > 0
-                  ? `Only ${seatsLeft} of ${w.seatsTotal} seats left`
-                  : "Fully booked — join the next one"}
-              </span>
+              {w && (
+                <WebinarCountdown
+                  startsAt={w.startsAt}
+                  className="webinar-countdown"
+                  statusClassName="webinar-countdown-status"
+                  itemClassName="webinar-countdown-item"
+                />
+              )}
+              {w && (
+                <>
+                  <div className="seat-bar">
+                    <div className="seat-bar-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span style={{ fontSize: ".8rem", fontWeight: 600, color: "var(--ochre)" }}>
+                    {seatsLeft > 0
+                      ? `Only ${seatsLeft} of ${w.capacity} seats left`
+                      : "Fully booked — join the next one"}
+                  </span>
+                </>
+              )}
             </div>
           </a>
           <div className="webinar-right">
-            <span className="price">{money(w.price)}</span>
+            <span className="price">{w ? formatMinor("INR", w.pricePaise) : ""}</span>
+            {w && (
+              <small style={{ fontSize: ".74rem", color: "var(--muted, #6b5b52)" }}>
+                + GST in India · {formatMinor("USD", w.priceUsdCents)} elsewhere
+              </small>
+            )}
             <button
               className="btn btn-primary"
-              disabled={soldOut}
+              disabled={!w || soldOut}
               onClick={(e) => onReserve(e.currentTarget)}
             >
               {soldOut ? "Fully booked" : "Reserve my seat"}

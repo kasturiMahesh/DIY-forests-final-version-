@@ -39,11 +39,11 @@ export function ModalHost() {
               ? modal.video.title
               : modal.kind === "checkout"
                 ? "Order summary"
-                : "Demo booking complete"
+                : "Booking confirmed"
         }
       >
         {modal.kind === "checkout" && <CheckoutModal />}
-        {modal.kind === "success" && <SuccessModal name={modal.name} itemCount={modal.itemCount} />}
+        {modal.kind === "success" && <SuccessModal name={modal.name} email={modal.email} />}
         {modal.kind === "trainee" && <TraineeProfileModal trainee={modal.trainee} />}
         {modal.kind === "video" && <VideoModal video={modal.video} />}
       </div>

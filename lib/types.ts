@@ -68,11 +68,12 @@ export interface Review {
 export interface CartItem {
   cartId: string;
   title: string;
-  price: number;
-  currency: Currency;
   meta: string;
   art: GalleryImage;
-  /** Set for items that hold a limited resource (webinar seat) so Remove can release it. */
+  /** Both price points of the session; the amount shown depends on the checkout country code. */
+  prices: { pricePaise: number; priceUsdCents: number };
+  /** The webinar session this seat is for. */
+  sessionId: string;
   productId?: "webinar";
 }
 
@@ -87,8 +88,8 @@ export interface Video {
   durationLabel?: string;
 }
 
-/** MOCK ONLY (see lib/video-lead.ts): what the video email gate stores in the browser. */
-export interface VideoLead {
+/** What the video email gate keeps in the browser as its "already unlocked" flag (see lib/video-lead.ts). */
+export interface StoredVideoLead {
   email: string;
   unlockedAt: string; // ISO-8601
 }

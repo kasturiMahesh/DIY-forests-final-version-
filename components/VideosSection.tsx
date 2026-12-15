@@ -45,7 +45,6 @@ export function VideosSection() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <span className="section-tag">Video series</span>
             <h2 id="videos-heading">Forest Creation Tutorials</h2>
             <p className="videos-intro">
               Watch the series chapter by chapter, from forest survey to growth monitoring.
@@ -86,7 +85,7 @@ export function VideosSection() {
           aria-labelledby={`lang-tab-${lang}`}
           className="video-panel"
         >
-          <div className="founder-grid video-feature">
+          <div className="founder-grid video-feature" id="chapter-1">
             <div className="founder-media">
               <button
                 type="button"

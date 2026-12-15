@@ -3,3 +3,16 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 scripts/remote-src
+
+# Environment files: real values never committed
+.env*
+!.env.example
+
+# Dev-only transport output (emails written by lib/email.ts)
+/tmp/
+
+# GeoLite2 City database (binary, from your MaxMind account): never commit. See data/README.md
+/data/*.mmdb
+
+# MaxMind download artefacts left in the project root (binary, never commit)
+/GeoLite2-City*

@@ -77,8 +77,7 @@ export function TraineeCarousel() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <span className="section-tag">Learning together</span>
-            <h2>Meet Our Trainees</h2>
+            <h2>Meet our DIY Forest Makers</h2>
           </div>
         </div>
         <p className="trainee-note">

@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { markBookingReviewed } from "@/app/admin/actions";
+import { requireAdminPage } from "@/lib/admin";
+import { fmtDateTime, fmtMoney, holdExpired, STATUS_LABEL } from "@/lib/admin-format";
+import { getBookingDetail, getEventsForBooking } from "@/lib/admin-queries";
+
+export default async function AdminBookingDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  await requireAdminPage(`/admin/bookings/${id}`);
+  const b = await getBookingDetail(id);
+  if (!b) notFound();
+  const events = await getEventsForBooking(b.id);
+
+  return (
+    <>
+      <p className="adm-sub" style={{ marginBottom: 6 }}>
+        <Link href="/admin/bookings">← All bookings</Link>
+      </p>
+      <h1>Booking {b.id}</h1>
+
+      {b.flaggedForReview && (
+        <div className="adm-flagbox" role="alert">
+          <strong>FLAGGED FOR REVIEW</strong>
+          <p style={{ margin: "6px 0 10px" }}>{b.flagReason}</p>
+          <p style={{ margin: "0 0 10px", fontSize: ".88rem" }}>
+            The booking&apos;s status was left unchanged. Resolve the payment discrepancy in the
+            Razorpay dashboard or the database; &quot;Mark as reviewed&quot; only records that a
+            human has looked at it.
+          </p>
+          <form action={markBookingReviewed}>
+            <input type="hidden" name="id" value={b.id} />
+            <input type="hidden" name="returnTo" value={`/admin/bookings/${b.id}`} />
+            <button className="adm-btn" type="submit">
+              Mark as reviewed
+            </button>
+          </form>
+        </div>
+      )}
+      {!b.flaggedForReview && b.reviewedAt && (
+        <p className="adm-notice">
+          Flag reviewed by {b.reviewedBy?.name || b.reviewedBy?.email || "an admin"} on{" "}
+          {fmtDateTime(b.reviewedAt)}.{b.flagReason ? ` Original reason: ${b.flagReason}` : ""}
+        </p>
+      )}
+
+      <div className="adm-two">
+        <section className="adm-card">
+          <h3>Booking</h3>
+          <dl className="adm-dl">
+            <dt>Status</dt>
+            <dd>
+              <span className={`adm-badge ${b.status === "CONFIRMED" ? "ok" : ""}`}>
+                {STATUS_LABEL[b.status]}
+              </span>
+              {holdExpired(b) && " (15-minute hold expired)"}
+            </dd>
+            <dt>Created</dt>
+            <dd>{fmtDateTime(b.createdAt)}</dd>
+            <dt>Last updated</dt>
+            <dd>{fmtDateTime(b.updatedAt)}</dd>
+            <dt>Session</dt>
+            <dd>
+              {b.webinarSession.title}
+              <br />
+              {fmtDateTime(b.webinarSession.startsAt)} ({b.webinarSession.status})
+            </dd>
+          </dl>
+        </section>
+        <section className="adm-card">
+          <h3>Customer</h3>
+          <dl className="adm-dl">
+            <dt>Name</dt>
+            <dd>{b.user.name || "(none)"}</dd>
+            <dt>Email</dt>
+            <dd>{b.user.email}</dd>
+            <dt>Phone</dt>
+            <dd>
+              {b.countryCode} {b.phone}
+            </dd>
+            <dt>Location</dt>
+            <dd>{b.location}</dd>
+          </dl>
+        </section>
+        <section className="adm-card">
+          <h3>Price snapshot (immutable)</h3>
+          <dl className="adm-dl">
+            <dt>Currency</dt>
+            <dd>{b.currency}</dd>
+            <dt>Base</dt>
+            <dd>{fmtMoney(b.currency, b.baseAmountMinor)}</dd>
+            <dt>GST</dt>
+            <dd>{fmtMoney(b.currency, b.gstAmountMinor)}</dd>
+            <dt>Total</dt>
+            <dd>
+              <strong>{fmtMoney(b.currency, b.totalAmountMinor)}</strong>
+            </dd>
+          </dl>
+        </section>
+        <section className="adm-card">
+          <h3>Payment</h3>
+          <dl className="adm-dl">
+            <dt>Order id</dt>
+            <dd>{b.razorpayOrderId ?? "(none yet)"}</dd>
+            <dt>Payment id</dt>
+            <dd>{b.razorpayPaymentId ?? "(none)"}</dd>
+          </dl>
+        </section>
+      </div>
+
+      <h2>Payment events</h2>
+      {events.length === 0 ? (
+        <div className="adm-card adm-empty">No payment events recorded for this booking.</div>
+      ) : (
+        <div className="adm-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Received</th>
+                <th>Event</th>
+                <th>Flag</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id} className={e.flaggedForReview ? "adm-flagged" : undefined}>
+                  <td>{fmtDateTime(e.processedAt)}</td>
+                  <td>
+                    {e.eventType}
+                    <br />
+                    <small>{e.razorpayEventId}</small>
+                  </td>
+                  <td>{e.flagReason ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

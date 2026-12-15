@@ -1,0 +1,93 @@
+# DIY Forests (diy-forests-next)
+
+Next.js 15 (App Router) / React 19 / TypeScript / Tailwind frontend. Run the site with `npm install` then `npm run dev`
+(http://localhost:3000). The frontend works without any of the backend setup below.
+
+## Backend setup
+
+Backend pieces so far: local PostgreSQL, Prisma with a `User` table, Auth.js v5 (Credentials, JWT sessions, role in the
+token) and customer accounts (sign-up, sign-in, My bookings). Booking the webinar requires an account; there is no
+Booking table yet and the checkout itself is still a demo. The video email gate is separate: it still uses its own
+localStorage mock and needs no account.
+
+Requires Docker Desktop running.
+
+### 1. Environment
+
+```bash
+cp .env.example .env.local
+```
+
+Generate a secret and paste it into `NEXTAUTH_SECRET` in `.env.local`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+`.env.local` is gitignored. Never commit it.
+
+### 2. Start / stop local Postgres
+
+```bash
+docker compose -f docker-compose.dev.yml up -d      # start (also: npm run db:up)
+docker compose -f docker-compose.dev.yml down       # stop, data is kept (also: npm run db:down)
+docker compose -f docker-compose.dev.yml down -v    # stop AND delete all data
+```
+
+Container `diyforests-postgres`, PostgreSQL 16, database `diyforests_next`, named volume `diyforests-next-pg-data`,
+port 5432 on localhost. If 5432 is taken, change the left side of the port mapping in `docker-compose.dev.yml`
+(for example `5433:5432`) and the port in `DATABASE_URL`.
+
+### 3. Migrations
+
+```bash
+npm run db:migrate -- --name <migration_name>   # create + apply during development
+npm run db:deploy                               # apply existing migrations only
+npm run db:generate                             # regenerate the Prisma client
+```
+
+These scripts load `DATABASE_URL` from `.env.local` (Prisma's own CLI only reads `.env`).
+
+### 4. Create the first admin user (CLI only)
+
+```bash
+npx tsx scripts/create-admin.ts      # or: npm run admin:create
+```
+
+It asks for an email, optional name and a password (minimum 12 characters), then creates a user with role `ADMIN`.
+This is the only way to create an admin: no HTTP route or UI can create or promote a user.
+
+### Customer accounts
+
+- Pages: `/account/sign-up`, `/account/sign-in`, `/account/bookings` (signed-in only). Both forms accept
+  `?redirect=/some/path` (same-site paths only) to return the visitor to where they came from.
+- Sign-up is `POST /api/account/sign-up` and always creates a `CUSTOMER`. Only the CLI script above can create an admin.
+- Reserving a seat, opening checkout and submitting checkout each re-check the session and send signed-out visitors to
+  sign-in.
+
+## Razorpay Test Mode (real payments, fake money)
+
+1. In the Razorpay dashboard switch to **Test Mode**, create API keys, and put them in `.env.local`:
+
+   ```
+   PAYMENT_GATEWAY_MODE="razorpay"
+   RAZORPAY_KEY_ID="rzp_test_..."
+   RAZORPAY_KEY_SECRET="..."
+   RAZORPAY_WEBHOOK_SECRET="<any long random string; you enter the same one in the dashboard>"
+   ```
+
+   Live keys (`rzp_live_`) are refused. In production `PAYMENT_GATEWAY_MODE` must be `razorpay` or the server will
+   not start.
+
+2. Restart `npm run dev`. Checkout now opens the real Razorpay popup instead of the simulated screen.
+3. **Webhooks need a public URL.** Razorpay cannot reach `localhost`, so run a tunnel to port 3000, for example
+   `ngrok http 3000` (or `cloudflared tunnel --url http://localhost:3000`).
+4. In Dashboard -> Settings -> Webhooks -> Add New Webhook (Test Mode):
+   - **Webhook URL:** `https://<your-tunnel-host>/api/webhooks/razorpay`
+   - **Secret:** the same value as `RAZORPAY_WEBHOOK_SECRET`
+   - **Active events:** `payment.captured` and `payment.failed`
+5. Pay with Razorpay's published test cards (any future expiry, any CVV), for example `4111 1111 1111 1111`. Use the
+   dashboard's test options to make a payment fail.
+
+A booking becomes CONFIRMED only when the signed webhook is processed on the server, never from the browser. USD
+orders need "International Payments" enabled on the Razorpay account.

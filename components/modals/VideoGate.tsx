@@ -1,37 +1,40 @@
 "use client";
 
-// =====================================================================================
-// MOCK ONLY: stores email in localStorage for now. Replace with a real API call +
-// database write once the backend phase starts. Admin visibility into captured emails
-// requires that backend work — see project notes.
-// =====================================================================================
-//
-// This form does NOT send the email anywhere and nothing is persisted server-side.
-// On a valid email it calls saveVideoLead() (lib/video-lead.ts), which writes
-//   localStorage["diy-forests-video-lead"]      = {"email","unlockedAt"}
-//   localStorage["diy-forests-videos-unlocked"] = "true"
-// and then unlocks every video in this browser.
-// TODO: replace with API call in backend pass (create lead record, send nothing from the client)
+// Email gate. On a valid email it sets the browser-side "already unlocked" flag (saveVideoLead) and records
+// the lead in the database via POST /api/videos/unlock (submitVideoLead), then unlocks every video in this
+// browser. The email is format-checked only; there is no verification, account or sign-in.
 
 import { useId, useState, type FormEvent } from "react";
-import { isValidEmail, saveVideoLead } from "@/lib/video-lead";
+import { isValidEmail, saveVideoLead, submitVideoLead } from "@/lib/video-lead";
 
-export function VideoGate({ videoTitle, onUnlock }: { videoTitle: string; onUnlock: () => void }) {
+export function VideoGate({
+  videoId,
+  videoTitle,
+  onUnlock,
+}: {
+  videoId: string;
+  videoTitle: string;
+  onUnlock: () => void;
+}) {
   const uid = useId();
   const inputId = `${uid}-email`;
   const errorId = `${uid}-error`;
   const hintId = `${uid}-hint`;
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy) return;
     if (!isValidEmail(email)) {
       setError("Please enter a valid email address, for example name@example.com.");
       return;
     }
     setError("");
-    saveVideoLead(email); // MOCK ONLY
+    setBusy(true);
+    saveVideoLead(email);
+    await submitVideoLead(email, videoId); // brief wait at most; a failure never blocks watching
     onUnlock();
   };
 
@@ -60,7 +63,7 @@ export function VideoGate({ videoTitle, onUnlock }: { videoTitle: string; onUnlo
         <p id={errorId} className="video-gate-error" role="alert">
           {error}
         </p>
-        <button type="submit" className="btn btn-primary btn-block">
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           Unlock and watch
         </button>
         <p id={hintId} className="video-gate-hint">
