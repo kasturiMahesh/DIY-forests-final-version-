@@ -3,6 +3,8 @@
 Next.js 15 (App Router) / React 19 / TypeScript / Tailwind frontend. Run the site with `npm install` then `npm run dev`
 (http://localhost:3000). The frontend works without any of the backend setup below.
 
+Deploying to AWS (ECS Express Mode, RDS, SES): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Backend setup
 
 Backend pieces so far: local PostgreSQL, Prisma with a `User` table, Auth.js v5 (Credentials, JWT sessions, role in the
@@ -116,5 +118,11 @@ exceed the refund amount.
 when no id came back, at least 10 minutes after the attempt). It makes a new attempt only if Razorpay says the current
 one failed or never existed. A pending refund is never retried.
 
-Admins can also "Cancel and refund everyone" for a whole session (100% each).
+Admins can also "Cancel and refund everyone" for a whole session (100% each). The bookings are cancelled at once;
+the refunds and emails are sent in the background and the session's admin page shows the progress.
+
+Every 10 minutes (and at startup) the server checks for refund attempts that never got a Razorpay refund id, for
+example because the server stopped mid-refund. If Razorpay has the refund it is recorded; if not, the attempt is
+marked failed and the booking flagged for "Retry refund". This check never sends a refund. Admin, Webinar bookings has
+"Refund failed" and "Refund stuck" (pending over an hour) filters, and the dashboard counts both.
 In simulated mode the refund is instant and a simulated `refund.processed` event goes through the same processor.

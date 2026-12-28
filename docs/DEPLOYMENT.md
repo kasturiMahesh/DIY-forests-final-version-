@@ -1,6 +1,302 @@
 # Deploying DIY Forests to AWS
 
-<!-- The full guide (environment variables, image build, IAM, rollback, GitHub Actions) is added in Part 8. -->
+One Docker container on **ECS Express Mode** (Fargate, 0.5 vCPU, 1 GB, port 3000, 1 to 3 tasks) behind the HTTPS
+load balancer Express Mode creates, with **RDS PostgreSQL 16** for data and **SES** for email, all in **Mumbai
+(`ap-south-1`)**. Secrets reach the container as environment variables from **SSM Parameter Store**.
+
+Placeholders: `<ACCOUNT_ID>` is your 12-digit AWS account id, `<DOMAIN>` is the site's domain (for example
+`diyforests.in`).
+
+Contents:
+
+1. [What happens when a container starts](#what-happens-when-a-container-starts)
+2. [Environment variables](#environment-variables)
+3. [One-time AWS setup](#one-time-aws-setup)
+4. [Build and push the image to ECR](#build-and-push-the-image-to-ecr)
+5. [Create or update the ECS Express service](#create-or-update-the-ecs-express-service)
+6. [IAM](#iam)
+7. [Deploying from GitHub Actions](#deploying-from-github-actions)
+8. [Creating the first admin](#creating-the-first-admin)
+9. [Rollback](#rollback)
+10. [Running the production image locally](#running-the-production-image-locally)
+
+## What happens when a container starts
+
+`node scripts/docker-entrypoint.mjs` (the image's default command, run under `tini`):
+
+1. **Checks the configuration.** Any problem (a missing secret, a test/live Razorpay mismatch, `EMAIL_TRANSPORT` not
+   `ses`, and so on) is printed as one line per problem and the container exits with code 1. The deployment then
+   fails instead of serving errors. Secret values are never printed.
+2. **Runs `prisma migrate deploy`** under a PostgreSQL advisory lock, so when several tasks start together only one
+   migrates and the others wait (up to `MIGRATE_LOCK_TIMEOUT_MS`), then find nothing to do.
+3. **Starts the Next.js server** on port 3000. At startup it logs the payment mode (`[startup] payments: razorpay
+live (REAL MONEY)` for example; never a key), connects to the database, and runs the stuck-refund check, which then
+   repeats every 10 minutes.
+
+`GET /api/health` answers `200 {"ok":true}` when the database replies to `SELECT 1` within 2 seconds, otherwise
+`503 {"ok":false}`. It needs no login, is never cached and says nothing about the error. A request that arrives in
+the first second or two after start, while the database driver is still loading, can get a 503; give the service a
+health check grace period of at least 60 seconds.
+
+## Environment variables
+
+"Secret" means: store it in Parameter Store as a `SecureString` and pass it to the container as a secret, never as
+plain text in the task definition. Everything else can be a plain environment variable.
+
+| Name                                          | Example                                                                                           | Required in production | Secret        | Notes                                                                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                | `postgresql://diyforests:<password>@<rds-endpoint>:5432/diyforests?schema=public&sslmode=require` | yes                    | yes           | RDS for PostgreSQL 16 requires TLS by default, so keep `sslmode=require`.                                                                       |
+| `NEXTAUTH_SECRET`                             | output of `openssl rand -base64 32`                                                               | yes                    | yes           | At least 32 characters. Changing it signs everyone out and invalidates password-reset links.                                                    |
+| `NEXTAUTH_URL`                                | `https://<DOMAIN>`                                                                                | yes                    | no            | Must be `https://`. The public address of the site; used in emails and sign-in.                                                                 |
+| `AUTH_TRUST_HOST`                             | `true`                                                                                            | yes                    | no            | Must be `true`: the app sits behind the load balancer.                                                                                          |
+| `TRUSTED_PROXY_HOPS`                          | `1`                                                                                               | no (default `1`)       | no            | How many proxies append to `X-Forwarded-For`. `1` = the AWS load balancer. Set `2` only if you add CloudFront in front. `0` ignores the header. |
+| `PAYMENT_GATEWAY_MODE`                        | `razorpay`                                                                                        | yes                    | no            | Must be `razorpay` in production.                                                                                                               |
+| `RAZORPAY_KEY_ID`                             | `rzp_test_AbCdEf123456` or `rzp_live_AbCdEf123456`                                                | yes                    | no            | Public: the browser receives it to open Checkout.                                                                                               |
+| `RAZORPAY_KEY_SECRET`                         | from the Razorpay dashboard                                                                       | yes                    | yes           |                                                                                                                                                 |
+| `RAZORPAY_WEBHOOK_SECRET`                     | a long random string                                                                              | yes                    | yes           | The secret you type when adding the webhook in Razorpay (see below).                                                                            |
+| `RAZORPAY_ALLOW_LIVE`                         | `false`                                                                                           | no (default `false`)   | no            | `true` is the only way to accept a `rzp_live_` key, and then the key must be live. Any mismatch stops the container.                            |
+| `EMAIL_TRANSPORT`                             | `ses`                                                                                             | yes                    | no            | Must be `ses` in production.                                                                                                                    |
+| `EMAIL_FROM`                                  | `DIY Forests <bookings@<DOMAIN>>`                                                                 | yes                    | no            | The address must belong to a verified SES identity.                                                                                             |
+| `AWS_REGION`                                  | `ap-south-1`                                                                                      | no (default)           | no            | SES region. ECS sets it for you.                                                                                                                |
+| `SUPPORT_INBOX_EMAIL`                         | `afforestt@gmail.com`                                                                             | no                     | no            | Where contact-form messages go. Default `afforestt@gmail.com`.                                                                                  |
+| `GEOIP_DB_PATH`                               | `data/GeoLite2-City.mmdb`                                                                         | no                     | no            | Visitor location for video leads. The image includes the file only if it was present at build time; without it, locations are left blank.       |
+| `MIGRATE_LOCK_TIMEOUT_MS`                     | `600000`                                                                                          | no (default 10 min)    | no            | How long a starting container waits for another one's migrations.                                                                               |
+| `SKIP_MIGRATIONS`                             | `true`                                                                                            | no                     | no            | Emergency use only: start without running migrations.                                                                                           |
+| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | see [Creating the first admin](#creating-the-first-admin)                                         | no                     | password: yes | Only for the one-off `npm run admin:create` task. Never put them on the service.                                                                |
+| `LOCAL_PRODUCTION_CHECK`                      | `true`                                                                                            | **never on AWS**       | no            | Only for running the production image on your own machine (see the last section). Refused unless `NEXTAUTH_URL` is a localhost address.         |
+
+Set by the image, do not change: `NODE_ENV=production`, `PORT=3000`, `HOSTNAME=0.0.0.0`. Used only in development and
+tests: `EMAIL_OUTBOX_DIR`, `RAZORPAY_API_BASE` (ignored in production), `TEST_DATABASE_URL`.
+
+## One-time AWS setup
+
+All in region `ap-south-1`.
+
+**RDS.** Create an RDS for PostgreSQL 16 instance (for example `db.t4g.micro`, 20 GB gp3, automated backups on, 7+ days,
+deletion protection on) in private subnets of the VPC the service will use. Create the database `diyforests`. Its
+security group should allow port 5432 only from the ECS service's security group.
+
+**SES.**
+
+1. Verify the domain `<DOMAIN>` as an SES identity in `ap-south-1` (add the DKIM CNAME records it gives you). Add an
+   SPF record and a DMARC record (`_dmarc.<DOMAIN>  TXT  "v=DMARC1; p=none; rua=mailto:<you>"`) so mail is not marked
+   as spam.
+2. **Request production access** (SES console, Account dashboard). Until then SES only sends to verified addresses,
+   so customers would get nothing. A failed email never breaks a booking; it is listed under Admin, Emails not sent.
+
+**Parameter Store.** One `SecureString` per secret (the AWS-managed key `aws/ssm` is fine):
+
+```sh
+aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/DATABASE_URL --value '<url>'
+aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/NEXTAUTH_SECRET --value "$(openssl rand -base64 32)"
+aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/RAZORPAY_KEY_SECRET --value '<secret>'
+aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/RAZORPAY_WEBHOOK_SECRET --value '<secret>'
+```
+
+To avoid secrets in your shell history, type a space before each command (bash with `HISTCONTROL=ignorespace`) or
+use the Parameter Store console.
+
+**ECR.** One repository for the image:
+
+```sh
+aws ecr create-repository --region ap-south-1 --repository-name diy-forests \
+  --image-tag-mutability IMMUTABLE --image-scanning-configuration scanOnPush=true
+```
+
+Tags are immutable, so a tag (the git commit) always means the same image, which is what makes rollback safe.
+
+**Razorpay webhook.** In the Razorpay dashboard (Settings, Webhooks), add `https://<DOMAIN>/api/webhooks/razorpay`
+with the secret you stored as `RAZORPAY_WEBHOOK_SECRET`, and the events `payment.captured`, `payment.failed`,
+`refund.created`, `refund.processed` and `refund.failed`. Do this separately for Test and Live mode.
+
+## Build and push the image to ECR
+
+From the project folder, on any machine with Docker (on Apple silicon the `--platform` flag matters):
+
+```sh
+ACCOUNT_ID=<ACCOUNT_ID>
+REGISTRY=$ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com
+TAG=$(git rev-parse --short=12 HEAD)
+
+aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin $REGISTRY
+docker build --platform linux/amd64 -t $REGISTRY/diy-forests:$TAG .
+docker push $REGISTRY/diy-forests:$TAG
+```
+
+To include visitor locations, put `GeoLite2-City.mmdb` in `data/` before building (see `data/README.md`). It is a
+licensed file and is never committed.
+
+## Create or update the ECS Express service
+
+Create it once, in the console (ECS, Express Mode) or with `aws ecs create-express-gateway-service`:
+
+- Image: `<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/diy-forests:<TAG>`, container port `3000`.
+- CPU 0.5 vCPU, memory 1 GB; scaling minimum 1, maximum 3 tasks.
+- Health check path: `/api/health`.
+- Environment variables: the non-secret rows of the table above.
+- Secrets: each secret row, with the value set to the parameter's ARN
+  (`arn:aws:ssm:ap-south-1:<ACCOUNT_ID>:parameter/diyforests/prod/DATABASE_URL`, ...).
+- Task role: `diyforests-task` (see [IAM](#iam)). Execution role and infrastructure role: the ones Express Mode offers
+  to create, with the Parameter Store read permission below added to the execution role.
+- Networking: the VPC and subnets that can reach RDS, and a security group that RDS accepts.
+
+Then point `<DOMAIN>` at the service's URL (Express Mode gives each service an HTTPS address; add your own domain and
+certificate in its settings) and set `NEXTAUTH_URL` to match.
+
+To deploy a new image by hand, change only the image and keep everything else exactly as it is:
+
+```sh
+SERVICE_ARN=<the service ARN>
+aws ecs describe-express-gateway-service --region ap-south-1 --service-arn $SERVICE_ARN \
+  --query 'service.activeConfigurations[0].primaryContainer' --output json > container.json
+jq --arg image "$REGISTRY/diy-forests:$TAG" '.image = $image' container.json > container-new.json
+aws ecs update-express-gateway-service --region ap-south-1 --service-arn $SERVICE_ARN \
+  --primary-container file://container-new.json
+```
+
+ECS starts the new tasks, waits for `/api/health`, then stops the old ones. If the new container fails its startup
+check (a configuration error) the old tasks keep serving.
+
+## IAM
+
+**Task role `diyforests-task`** (what the app itself may do). It needs only to send email from the verified identity:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:identity/<DOMAIN>"
+    }
+  ]
+}
+```
+
+Trust policy: `ecs-tasks.amazonaws.com`. The app uses no AWS keys: the SDK takes the task role's temporary
+credentials. If you later add an SES configuration set, add its ARN
+(`arn:aws:ses:ap-south-1:<ACCOUNT_ID>:configuration-set/<NAME>`) to `Resource`.
+
+**Execution role** (what ECS needs to start the container). The managed policy
+`AmazonECSTaskExecutionRolePolicy` plus reading the parameters:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ssm:GetParameters",
+      "Resource": "arn:aws:ssm:ap-south-1:<ACCOUNT_ID>:parameter/diyforests/prod/*"
+    }
+  ]
+}
+```
+
+With a customer-managed KMS key instead of `aws/ssm`, also allow `kms:Decrypt` on that key.
+
+**GitHub deploy role**: see the next section.
+
+## Deploying from GitHub Actions
+
+`.github/workflows/deploy.yml` runs only when started by hand (Actions, Deploy to AWS, Run workflow). It:
+
+1. checks types, lint and formatting, and runs the tests against a throwaway PostgreSQL 16;
+2. builds the image for `linux/amd64`, tagged with the commit, and pushes it to ECR;
+3. changes the service's image (nothing else) and waits until the new tasks are running.
+
+It signs in to AWS with **GitHub OIDC**, so no AWS keys are stored in GitHub.
+
+**Repository settings** (Settings, Secrets and variables, Actions, Variables):
+
+| Variable              | Example                                                             |
+| --------------------- | ------------------------------------------------------------------- |
+| `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::<ACCOUNT_ID>:role/diyforests-github-deploy`           |
+| `ECR_REPOSITORY`      | `diy-forests`                                                       |
+| `ECS_SERVICE_ARN`     | the Express service's ARN                                           |
+| `ECS_CLUSTER`         | the cluster the service runs in (Express Mode's default: `default`) |
+
+Optional secrets `MAXMIND_ACCOUNT_ID` and `MAXMIND_LICENSE_KEY` make the build download GeoLite2-City so visitor
+locations work; without them the image has none.
+
+Create a GitHub environment called `production` (Settings, Environments). Add required reviewers there if a deploy
+should need a second person's approval.
+
+**One-time: GitHub as an identity provider in AWS:**
+
+```sh
+aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com \
+  --client-id-list sts.amazonaws.com
+```
+
+**The role `diyforests-github-deploy`.** Trust policy (only this repository's `production` environment can assume it):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:kasturiMahesh/DIY-forests-final-version-:environment:production"
+        }
+      }
+    }
+  ]
+}
+```
+
+Permissions:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*" },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:InitiateLayerUpload",
+        "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload",
+        "ecr:PutImage"
+      ],
+      "Resource": "arn:aws:ecr:ap-south-1:<ACCOUNT_ID>:repository/diy-forests"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecs:DescribeExpressGatewayService",
+        "ecs:UpdateExpressGatewayService",
+        "ecs:DescribeServices"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::<ACCOUNT_ID>:role/diyforests-task",
+        "arn:aws:iam::<ACCOUNT_ID>:role/<EXECUTION_ROLE_NAME>",
+        "arn:aws:iam::<ACCOUNT_ID>:role/<INFRASTRUCTURE_ROLE_NAME>"
+      ]
+    }
+  ]
+}
+```
+
+The ECS actions use `"Resource": "*"` because the resource-level permissions of the new Express Mode actions are not
+listed consistently yet; narrow them to the service ARN once your first deploy works. `iam:PassRole` is there because
+an update hands the service's existing roles back to ECS; if your first deploy works without it, remove it.
 
 ## Creating the first admin
 
@@ -87,3 +383,55 @@ docker run --rm --network diyforests-next_default \
   -e ADMIN_EMAIL=owner@example.com -e ADMIN_PASSWORD='<12+ characters>' \
   diy-forests:local npm run admin:create
 ```
+
+## Rollback
+
+Every deployed image stays in ECR under its commit tag, so rolling back is deploying an older tag:
+
+```sh
+aws ecr describe-images --region ap-south-1 --repository-name diy-forests \
+  --query 'reverse(sort_by(imageDetails,&imagePushedAt))[:10].[imageTags[0],imagePushedAt]' --output table
+```
+
+Then use the "deploy a new image by hand" commands in
+[Create or update the ECS Express service](#create-or-update-the-ecs-express-service) with that tag. Or, in GitHub, run
+the Deploy workflow from the older commit (Run workflow, "Use workflow from", pick a tag or branch).
+
+**Database migrations do not roll back.** `prisma migrate deploy` only moves forward, and an older image runs fine
+against a newer schema only if the newer migrations just added things (tables, nullable columns, indexes). Every
+migration in this project so far is additive. Before deploying a release that drops or renames a column, take an RDS
+snapshot first:
+
+```sh
+aws rds create-db-snapshot --region ap-south-1 --db-instance-identifier <DB_INSTANCE> \
+  --db-snapshot-identifier diyforests-before-<TAG>
+```
+
+Restoring that snapshot to a new instance and pointing `DATABASE_URL` at it is the full rollback; it loses every
+booking made since the snapshot, so it is a last resort.
+
+## Running the production image locally
+
+To check the image on your own machine before pushing, against the local Postgres from `docker-compose.dev.yml`:
+
+```sh
+docker build --platform linux/amd64 -t diy-forests:local .
+docker run --rm -p 127.0.0.1:3100:3000 --network diyforests-next_default --env-file tmp/prodcheck.env diy-forests:local
+```
+
+`tmp/prodcheck.env` (gitignored; make your own):
+
+```sh
+DATABASE_URL=postgresql://diyforests:<password>@diyforests-postgres:5432/diyforests_prodcheck?schema=public
+NEXTAUTH_SECRET=<32+ random characters>
+NEXTAUTH_URL=http://localhost:3100
+AUTH_TRUST_HOST=true
+LOCAL_PRODUCTION_CHECK=true
+PAYMENT_GATEWAY_MODE=simulated
+EMAIL_TRANSPORT=file
+EMAIL_FROM=DIY Forests <bookings@diyforests.invalid>
+```
+
+`LOCAL_PRODUCTION_CHECK=true` is the one documented override. It allows `PAYMENT_GATEWAY_MODE=simulated`, `EMAIL_TRANSPORT=file`
+and an `http://` URL, and only when `NEXTAUTH_URL` is a `localhost` or `127.0.0.1` address; with any other URL the
+container refuses to start. Never set it on AWS. Emails are written inside the container under `tmp/emails/`.
