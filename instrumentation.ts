@@ -25,4 +25,28 @@ export async function register() {
       err instanceof Error ? err.message : err,
     );
   }
+
+  // Stuck refund attempts (no gateway id after 10 minutes, e.g. the server stopped mid-refund): once now, then
+  // every 10 minutes. Not awaited, so startup never waits on the gateway. The sweep takes a PostgreSQL advisory
+  // lock, so with several containers only one sweeps at a time; `running` stops overlap within this process.
+  const { sweepStuckRefunds, SWEEP_INTERVAL_MS } = await import("./lib/cancellation");
+  let running = false;
+  const sweep = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const s = await sweepStuckRefunds();
+      if (s.checked) {
+        console.log(
+          `[refund-sweep] checked ${s.checked}: ${s.adopted} found at the gateway, ${s.failed} marked failed, ${s.unresolved} unresolved`,
+        );
+      }
+    } catch (err) {
+      console.error("[refund-sweep] failed:", err instanceof Error ? err.message : err);
+    } finally {
+      running = false;
+    }
+  };
+  void sweep();
+  setInterval(sweep, SWEEP_INTERVAL_MS).unref();
 }

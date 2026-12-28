@@ -15,7 +15,8 @@ type SP = {
   status?: string;
   session?: string;
   flagged?: string;
-  refund?: string;
+  /** "failed" and/or "stuck" (both boxes ticked = either). */
+  refund?: string | string[];
   page?: string;
 };
 
@@ -24,13 +25,16 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const status = STATUSES.find((s) => s === sp.status);
   const flaggedOnly = sp.flagged === "1";
-  const refundFailedOnly = sp.refund === "failed";
+  const refund = ([] as string[]).concat(sp.refund ?? []);
+  const refundFailedOnly = refund.includes("failed");
+  const refundStuckOnly = refund.includes("stuck");
   const [data, sessions, orphans, reviewedOrphans] = await Promise.all([
     listBookings({
       status,
       sessionId: sp.session || undefined,
       flaggedOnly,
       refundFailedOnly,
+      refundStuckOnly,
       page: Number(sp.page) || 1,
     }),
     listSessionOptions(),
@@ -42,7 +46,8 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
     if (status) p.set("status", status);
     if (sp.session) p.set("session", sp.session);
     if (flaggedOnly) p.set("flagged", "1");
-    if (refundFailedOnly) p.set("refund", "failed");
+    if (refundFailedOnly) p.append("refund", "failed");
+    if (refundStuckOnly) p.append("refund", "stuck");
     p.set("page", String(page));
     return `/admin/bookings?${p}`;
   };
@@ -84,6 +89,13 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
         <label style={{ gridAutoFlow: "column", alignItems: "center" }}>
           <input type="checkbox" name="refund" value="failed" defaultChecked={refundFailedOnly} />{" "}
           Refund failed
+        </label>
+        <label
+          style={{ gridAutoFlow: "column", alignItems: "center" }}
+          title="A refund still pending more than an hour after it was made"
+        >
+          <input type="checkbox" name="refund" value="stuck" defaultChecked={refundStuckOnly} />{" "}
+          Refund stuck
         </label>
         <button className="adm-btn" type="submit">
           Apply

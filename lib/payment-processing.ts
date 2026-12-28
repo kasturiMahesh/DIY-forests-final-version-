@@ -7,6 +7,8 @@
 //
 // Refunds are started by lib/cancellation.ts (customer cancel, admin session cancel, admin retry), but their
 // OUTCOME (refund.processed / refund.failed) is only ever recorded here, matched to the exact refund attempt.
+// refund.created only attaches the gateway's refund id to a PENDING attempt that has none yet (a webhook that beat
+// our own refund() call, or the stuck-refund sweep adopting a refund the gateway already has).
 import { Prisma, type Booking, type BookingStatus, type RefundStatus } from "@prisma/client";
 import { heldSeatsWhere, HOLD_MINUTES } from "./booking-service";
 import { sendBookingConfirmation } from "./email";
@@ -129,11 +131,11 @@ export async function processPaymentEvent(
 
         const type = payload?.event;
 
-        // ---- refund.processed / refund.failed ----
+        // ---- refund.created / refund.processed / refund.failed ----
         // Matched to ONE refund attempt (BookingRefund), never to "the booking's refund": a late event for an old
         // attempt can only touch that old attempt. An attempt only ever moves out of PENDING; the booking's
         // refundStatus summary follows only the LATEST attempt.
-        if (type === "refund.processed" || type === "refund.failed") {
+        if (type === "refund.created" || type === "refund.processed" || type === "refund.failed") {
           const rf = parseRefund(payload);
           if (!rf) return flag("Malformed refund payload (missing id/payment/amount/currency)");
 
@@ -198,6 +200,29 @@ export async function processPaymentEvent(
             select: { id: true },
           });
           const isLatest = latest.id === attempt.id;
+
+          if (type === "refund.created") {
+            // The refund exists at the gateway; its outcome comes later as processed / failed.
+            if (attempt.status !== "PENDING" || attempt.razorpayRefundId === rf.refundId) {
+              await record({ bookingId: booking.id });
+              return {
+                result: "ignored",
+                reason: `refund ${rf.refundId} already known`,
+                bookingId: booking.id,
+              };
+            }
+            await tx.bookingRefund.update({
+              where: { id: attempt.id },
+              data: { razorpayRefundId: rf.refundId },
+            });
+            await record({ bookingId: booking.id });
+            return {
+              result: "processed",
+              bookingId: booking.id,
+              bookingStatus: booking.status,
+              refundStatus: booking.refundStatus ?? undefined,
+            };
+          }
 
           if (type === "refund.processed") {
             if (attempt.status === "PROCESSED") {

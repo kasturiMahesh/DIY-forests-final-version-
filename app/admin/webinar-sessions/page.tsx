@@ -133,6 +133,8 @@ export default async function AdminSessions({ searchParams }: { searchParams: Pr
                         </form>
                       </details>
                     </>
+                  ) : s.status === "CANCELLED" ? (
+                    <Link href={`/admin/webinar-sessions/${s.id}`}>Refund summary</Link>
                   ) : s.status !== "UPCOMING" ? (
                     <small>No actions (not upcoming)</small>
                   ) : null}

@@ -432,7 +432,7 @@ export function buildSimulatedWebhookPayload(
  * id and status, so the same fetched state is applied only once).
  */
 export function buildRefundEventPayload(
-  outcome: "processed" | "failed",
+  outcome: "created" | "processed" | "failed",
   r: {
     refundId: string;
     paymentId: string;
@@ -446,7 +446,7 @@ export function buildRefundEventPayload(
     eventId,
     payload: {
       entity: "event",
-      event: outcome === "processed" ? "refund.processed" : "refund.failed",
+      event: `refund.${outcome}`,
       contains: ["refund"],
       payload: {
         refund: {
@@ -456,7 +456,7 @@ export function buildRefundEventPayload(
             payment_id: r.paymentId,
             amount: r.amountMinor,
             currency: r.currency,
-            status: outcome,
+            status: outcome === "created" ? "pending" : outcome,
             receipt: r.receipt,
           },
         },
