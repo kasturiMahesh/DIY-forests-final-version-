@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { markBookingReviewed } from "@/app/admin/actions";
+import { markBookingReviewed, retryBookingRefund } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/admin";
-import { fmtDateTime, fmtMoney, holdExpired, STATUS_LABEL } from "@/lib/admin-format";
+import { fmtDateTime, fmtMoney, holdExpired, REFUND_LABEL, STATUS_LABEL } from "@/lib/admin-format";
+import { STUCK_REFUND_MS } from "@/lib/cancellation";
 import { getBookingDetail, getEventsForBooking } from "@/lib/admin-queries";
 
-export default async function AdminBookingDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminBookingDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string; error?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   await requireAdminPage(`/admin/bookings/${id}`);
   const b = await getBookingDetail(id);
   if (!b) notFound();
@@ -18,6 +26,16 @@ export default async function AdminBookingDetail({ params }: { params: Promise<{
         <Link href="/admin/bookings">← All bookings</Link>
       </p>
       <h1>Booking {b.id}</h1>
+      {sp.notice && (
+        <p className="adm-notice" role="status">
+          {sp.notice}
+        </p>
+      )}
+      {sp.error && (
+        <p className="adm-error" role="alert">
+          {sp.error}
+        </p>
+      )}
 
       {b.flaggedForReview && (
         <div className="adm-flagbox" role="alert">
@@ -106,6 +124,51 @@ export default async function AdminBookingDetail({ params }: { params: Promise<{
             <dd>{b.razorpayPaymentId ?? "(none)"}</dd>
           </dl>
         </section>
+        {b.cancelledAt && (
+          <section className="adm-card">
+            <h3>Cancellation and refund</h3>
+            <dl className="adm-dl">
+              <dt>Cancelled</dt>
+              <dd>{fmtDateTime(b.cancelledAt)}</dd>
+              <dt>Reason</dt>
+              <dd>{b.cancelReason || "(none given)"}</dd>
+              <dt>Refund</dt>
+              <dd>
+                {b.refundPercent ?? 0}% · {fmtMoney(b.currency, b.refundAmountMinor ?? 0)}
+              </dd>
+              <dt>Refund status</dt>
+              <dd>
+                {b.refundStatus ? (
+                  <span
+                    className={`adm-badge ${b.refundStatus === "PROCESSED" ? "ok" : b.refundStatus === "FAILED" ? "bad" : b.refundStatus === "PENDING" ? "warn" : ""}`}
+                  >
+                    {REFUND_LABEL[b.refundStatus]}
+                  </span>
+                ) : (
+                  "(none)"
+                )}
+              </dd>
+              <dt>Refund id</dt>
+              <dd>{b.razorpayRefundId ?? "(none yet)"}</dd>
+            </dl>
+            {(b.refundStatus === "FAILED" ||
+              (b.refundStatus === "PENDING" &&
+                !b.razorpayRefundId &&
+                b.updatedAt.getTime() < Date.now() - STUCK_REFUND_MS)) && (
+              <form action={retryBookingRefund} style={{ marginTop: 12 }}>
+                <input type="hidden" name="id" value={b.id} />
+                <p style={{ margin: "0 0 8px", fontSize: ".88rem" }}>
+                  {b.refundStatus === "FAILED"
+                    ? "The refund failed. Retrying sends it again (only once, even if clicked twice)."
+                    : "The refund was never sent to the gateway. Retrying sends it now."}
+                </p>
+                <button className="adm-btn" type="submit">
+                  Retry refund
+                </button>
+              </form>
+            )}
+          </section>
+        )}
       </div>
 
       <h2>Payment events</h2>

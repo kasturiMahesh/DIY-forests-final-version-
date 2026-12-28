@@ -2882,6 +2882,72 @@ header.site .brand {
   gap: 4px;
 }
 
+.bk-meta {
+  color: var(--ink-soft);
+}
+.bk-row-actions {
+  margin-top: 10px;
+}
+.bk-cancel {
+  min-height: 44px;
+}
+.bk-dialog-title {
+  margin: 0 0 4px;
+  font-size: 1.4rem;
+  color: var(--forest);
+}
+.bk-dialog-for {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+}
+.bk-refund {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+}
+.bk-refund p {
+  margin: 0 0 6px;
+}
+.bk-refund-amount {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--forest);
+}
+.bk-refund-note {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.bk-refund-note a {
+  color: var(--forest-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bk-reason {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+.bk-reason:focus {
+  outline: 3px solid rgba(165, 100, 75, 0.16);
+  outline-offset: 2px;
+  border-color: var(--forest);
+}
+.bk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* Header account menu (desktop). At <=860px the same links live in the hamburger menu instead. */
 .acct-wrap {
   position: relative;

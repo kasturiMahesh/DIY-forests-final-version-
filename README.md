@@ -85,9 +85,18 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
 4. In Dashboard -> Settings -> Webhooks -> Add New Webhook (Test Mode):
    - **Webhook URL:** `https://<your-tunnel-host>/api/webhooks/razorpay`
    - **Secret:** the same value as `RAZORPAY_WEBHOOK_SECRET`
-   - **Active events:** `payment.captured` and `payment.failed`
+   - **Active events:** `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`
 5. Pay with Razorpay's published test cards (any future expiry, any CVV), for example `4111 1111 1111 1111`. Use the
    dashboard's test options to make a payment fail.
 
-A booking becomes CONFIRMED only when the signed webhook is processed on the server, never from the browser. USD
+A booking becomes CONFIRMED only when the signed webhook is processed on the server, never from the browser. Refunds work
+the same way: cancelling starts the refund, but it is marked processed or failed only by the `refund.*` webhook. USD
 orders need "International Payments" enabled on the Razorpay account.
+
+## Cancellations and refunds
+
+Customers cancel a CONFIRMED booking from My bookings. The refund comes from `lib/refund-policy.ts` (10+ days before
+the start: 100%, 5 to 10 days: 50%, less: 0%), decided on the server. The refund is sent to the gateway after the
+cancellation is saved; a gateway failure leaves the booking CANCELLED with refund status FAILED and a review flag, and an
+admin can retry it from the booking page. Admins can also "Cancel and refund everyone" for a whole session (100% each).
+In simulated mode the refund is instant and a simulated `refund.processed` event goes through the same processor.

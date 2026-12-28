@@ -1,5 +1,5 @@
 // "My bookings" data access (server only).
-import type { BookingStatus, Currency } from "@prisma/client";
+import type { BookingStatus, Currency, RefundStatus } from "@prisma/client";
 import { HOLD_MINUTES } from "./booking-service";
 import { prisma } from "./prisma";
 
@@ -12,6 +12,10 @@ export interface BookingSummary {
   currency: Currency;
   totalAmountMinor: number;
   createdAt: Date;
+  cancelledAt: Date | null;
+  refundPercent: number | null;
+  refundAmountMinor: number | null;
+  refundStatus: RefundStatus | null;
 }
 
 export async function getBookingsForUser(
@@ -33,5 +37,9 @@ export async function getBookingsForUser(
     currency: b.currency,
     totalAmountMinor: b.totalAmountMinor,
     createdAt: b.createdAt,
+    cancelledAt: b.cancelledAt,
+    refundPercent: b.refundPercent,
+    refundAmountMinor: b.refundAmountMinor,
+    refundStatus: b.refundStatus,
   }));
 }

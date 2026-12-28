@@ -53,6 +53,7 @@ export interface BookingFilters {
   status?: BookingStatus;
   sessionId?: string;
   flaggedOnly?: boolean;
+  refundFailedOnly?: boolean;
   page?: number;
 }
 
@@ -61,6 +62,7 @@ export async function listBookings(f: BookingFilters) {
     ...(f.status ? { status: f.status } : {}),
     ...(f.sessionId ? { webinarSessionId: f.sessionId } : {}),
     ...(f.flaggedOnly ? { flaggedForReview: true } : {}),
+    ...(f.refundFailedOnly ? { refundStatus: "FAILED" as const } : {}),
   };
   const page = Math.max(1, f.page ?? 1);
   const [rows, total] = await Promise.all([

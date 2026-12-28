@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdminAction } from "@/lib/admin";
 import { heldSeatsWhere } from "@/lib/booking-service";
+import { cancelSessionWithRefunds, retryRefund } from "@/lib/cancellation";
 import { prisma } from "@/lib/prisma";
 
 const back = (path: string, kind: "notice" | "error", msg: string): never =>
@@ -35,6 +36,25 @@ export async function markEventReviewed(formData: FormData) {
   });
   revalidatePath("/admin", "layout");
   redirect("/admin/bookings#orphans");
+}
+
+// ---------- Refunds ----------
+
+export async function retryBookingRefund(formData: FormData) {
+  await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  const path = `/admin/bookings/${encodeURIComponent(id)}`;
+  const r = await retryRefund(id);
+  revalidatePath("/admin", "layout");
+  if (r === "sent")
+    back(path, "notice", "Refund sent to the gateway again. Its outcome arrives by webhook.");
+  if (r === "failed")
+    back(path, "error", "The refund failed again. See the flag reason for details.");
+  back(
+    path,
+    "error",
+    "This refund can't be retried (it is not failed, or it was already retried).",
+  );
 }
 
 // ---------- Webinar sessions ----------
@@ -143,7 +163,24 @@ export async function setSessionStatus(formData: FormData) {
     SESSIONS,
     "notice",
     to === "CANCELLED"
-      ? "Session cancelled. Existing bookings were NOT changed and nobody was refunded or notified: handle that manually."
+      ? 'Session cancelled WITHOUT refunds. Existing bookings were not changed and nobody was notified. Use "Cancel and refund everyone" to refund them.'
       : "Session closed to new bookings. Existing bookings were not changed.",
+  );
+}
+
+export async function cancelSessionAndRefundAll(formData: FormData) {
+  await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  if (formData.get("confirm") !== "yes") {
+    back(SESSIONS, "error", "Tick the confirmation box to cancel the session and refund everyone.");
+  }
+  const r = await cancelSessionWithRefunds(id);
+  revalidatePath("/admin", "layout");
+  if (!r.ok) return back(SESSIONS, "error", r.message);
+  const { cancelled, refunded, failed } = r.summary;
+  back(
+    SESSIONS,
+    failed ? "error" : "notice",
+    `Session cancelled. ${cancelled} confirmed booking(s) cancelled at 100% and emailed: ${refunded} refund(s) sent, ${failed} failed${failed ? " (see Webinar Bookings, filter Refund failed)" : ""}.`,
   );
 }

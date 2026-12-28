@@ -1,17 +1,25 @@
-// THE one place payment events change booking state. Both the real webhook route and the dev-only simulate
+// THE one place payment AND refund events change booking state. Both the real webhook route and the dev-only simulate
 // route call processPaymentEvent(), so there is a single idempotency check, a single transaction and a single
 // set of anomaly rules. Never add a second code path.
 //
 // Anomalies are never auto-resolved: the booking (and the event row) get flaggedForReview + a reason and the
 // booking status is left exactly as it was. No auto-refund, no auto-correction.
-import { Prisma, type Booking, type BookingStatus } from "@prisma/client";
+//
+// Refunds are started by lib/cancellation.ts (customer cancel, admin session cancel, admin retry), but their
+// OUTCOME (refund.processed / refund.failed) is only ever recorded here, matched on the refund id.
+import { Prisma, type Booking, type BookingStatus, type RefundStatus } from "@prisma/client";
 import { heldSeatsWhere, HOLD_MINUTES } from "./booking-service";
 import { sendBookingConfirmation } from "./email";
 import type { RazorpayWebhookPayload } from "./payment-gateway";
 import { prisma } from "./prisma";
 
 export type PaymentEventResult =
-  | { result: "processed"; bookingId: string; bookingStatus: BookingStatus }
+  | {
+      result: "processed";
+      bookingId: string;
+      bookingStatus: BookingStatus;
+      refundStatus?: RefundStatus;
+    }
   | { result: "duplicate" }
   | { result: "ignored"; reason: string; bookingId?: string }
   | { result: "flagged"; reason: string; bookingId?: string };
@@ -35,6 +43,34 @@ function parsePayment(payload: RazorpayWebhookPayload): ParsedPayment | null {
     return null;
   }
   return { paymentId: e.id, orderId: e.order_id, amount: e.amount, currency: e.currency };
+}
+
+interface ParsedRefund {
+  refundId: string;
+  paymentId: string;
+  amount: number;
+  currency: string;
+  receipt: string | null;
+}
+
+function parseRefund(payload: RazorpayWebhookPayload): ParsedRefund | null {
+  const e = payload?.payload?.refund?.entity;
+  if (
+    !e ||
+    typeof e.id !== "string" ||
+    typeof e.payment_id !== "string" ||
+    typeof e.amount !== "number" ||
+    typeof e.currency !== "string"
+  ) {
+    return null;
+  }
+  return {
+    refundId: e.id,
+    paymentId: e.payment_id,
+    amount: e.amount,
+    currency: e.currency,
+    receipt: typeof e.receipt === "string" ? e.receipt : null,
+  };
 }
 
 const isEventIdConflict = (err: unknown) =>
@@ -92,6 +128,98 @@ export async function processPaymentEvent(
         };
 
         const type = payload?.event;
+
+        // ---- refund.processed / refund.failed ----
+        if (type === "refund.processed" || type === "refund.failed") {
+          const rf = parseRefund(payload);
+          if (!rf) return flag("Malformed refund payload (missing id/payment/amount/currency)");
+
+          let match = await tx.booking.findUnique({ where: { razorpayRefundId: rf.refundId } });
+          if (!match) {
+            // The webhook can beat our own refund() call storing the id. Only then, match on the payment AND our
+            // receipt (the booking id we send with every refund), so a refund made by hand in the dashboard is
+            // never silently attached.
+            const byPayment = await tx.booking.findFirst({
+              where: {
+                razorpayPaymentId: rf.paymentId,
+                razorpayRefundId: null,
+                status: "CANCELLED",
+              },
+            });
+            if (byPayment && rf.receipt === byPayment.id) match = byPayment;
+          }
+          if (!match) {
+            const related = await tx.booking.findFirst({
+              where: { razorpayPaymentId: rf.paymentId },
+            });
+            return flag(
+              `Unknown refund id ${rf.refundId} (payment ${rf.paymentId}, ${type})`,
+              related ?? undefined,
+            );
+          }
+
+          await tx.$queryRaw`SELECT "id" FROM "WebinarSession" WHERE "id" = ${match.webinarSessionId} FOR UPDATE`;
+          await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${match.id} FOR UPDATE`;
+          const booking = await tx.booking.findUniqueOrThrow({ where: { id: match.id } });
+
+          if (booking.razorpayRefundId && booking.razorpayRefundId !== rf.refundId) {
+            return flag(
+              `${type} for refund ${rf.refundId}, but this booking's refund is ${booking.razorpayRefundId}`,
+              booking,
+            );
+          }
+          if (booking.status !== "CANCELLED" || !booking.refundAmountMinor) {
+            return flag(
+              `${type} ${rf.refundId} for a booking with no refund due (status ${booking.status})`,
+              booking,
+            );
+          }
+          if (rf.amount !== booking.refundAmountMinor || rf.currency !== booking.currency) {
+            return flag(
+              `Refund amount mismatch: ${type} ${rf.refundId} for ${rf.amount} ${rf.currency}, expected ${booking.refundAmountMinor} ${booking.currency}`,
+              booking,
+            );
+          }
+
+          if (type === "refund.processed") {
+            if (booking.refundStatus === "PROCESSED") {
+              await record({ bookingId: booking.id });
+              return {
+                result: "ignored",
+                reason: "refund already processed",
+                bookingId: booking.id,
+              };
+            }
+            await tx.booking.update({
+              where: { id: booking.id },
+              data: { refundStatus: "PROCESSED", razorpayRefundId: rf.refundId },
+            });
+            await record({ bookingId: booking.id });
+            return {
+              result: "processed",
+              bookingId: booking.id,
+              bookingStatus: booking.status,
+              refundStatus: "PROCESSED",
+            };
+          }
+
+          // refund.failed
+          if (booking.refundStatus === "PROCESSED") {
+            return flag(
+              `refund.failed for ${rf.refundId} after it was recorded as processed`,
+              booking,
+            );
+          }
+          await tx.booking.update({
+            where: { id: booking.id },
+            data: { refundStatus: "FAILED", razorpayRefundId: rf.refundId },
+          });
+          return flag(
+            `Refund ${rf.refundId} failed at the gateway: retry it from the booking page or refund by hand`,
+            booking,
+          );
+        }
+
         if (type !== "payment.captured" && type !== "payment.failed") {
           return { result: "ignored", reason: `unhandled event type ${String(type)}` };
         }

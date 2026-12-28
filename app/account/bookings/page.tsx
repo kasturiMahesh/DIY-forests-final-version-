@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CancelBooking } from "@/components/account/CancelBooking";
 import { SiteShell } from "@/components/SiteShell";
 import { auth } from "@/lib/auth";
 import { BOOKINGS_PATH, signInUrl } from "@/lib/auth-routes";
-import { getBookingsForUser } from "@/lib/bookings";
+import { getBookingsForUser, type BookingSummary } from "@/lib/bookings";
 import { formatMinor } from "@/lib/pricing";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -19,6 +20,16 @@ const when = (d: Date) =>
   d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) +
   " IST";
 
+/** "Cancelled · Refund ₹87.91 pending" and friends, for a cancelled booking. */
+function cancelLine(b: BookingSummary): string {
+  const amount = b.refundAmountMinor ?? 0;
+  if (!amount || b.refundStatus === "NOT_APPLICABLE") return "Cancelled · No refund";
+  const money = formatMinor(b.currency, amount);
+  if (b.refundStatus === "PROCESSED") return `Cancelled · Refund ${money} processed`;
+  if (b.refundStatus === "FAILED") return `Cancelled · Refund ${money} failed, we'll contact you`;
+  return `Cancelled · Refund ${money} pending`;
+}
+
 export const metadata: Metadata = {
   title: "My bookings — DIY Forests",
   robots: { index: false },
@@ -29,6 +40,7 @@ export default async function BookingsPage() {
   if (!session?.user) redirect(signInUrl(BOOKINGS_PATH));
 
   const bookings = await getBookingsForUser(session.user.id);
+  const now = Date.now();
 
   return (
     <SiteShell>
@@ -54,10 +66,30 @@ export default async function BookingsPage() {
                 <li className="auth-card" key={b.id}>
                   <strong>{b.title}</strong>
                   <span>{when(b.startsAt)}</span>
-                  <span>
-                    {STATUS_LABEL[b.status] ?? b.status} ·{" "}
-                    {formatMinor(b.currency, b.totalAmountMinor)}
-                  </span>
+                  {b.status === "CANCELLED" && b.cancelledAt ? (
+                    <>
+                      <span>
+                        {cancelLine(b)} · Paid {formatMinor(b.currency, b.totalAmountMinor)}
+                      </span>
+                      <small className="bk-meta">Cancelled {when(b.cancelledAt)}</small>
+                    </>
+                  ) : (
+                    <span>
+                      {STATUS_LABEL[b.status] ?? b.status} ·{" "}
+                      {formatMinor(b.currency, b.totalAmountMinor)}
+                    </span>
+                  )}
+                  {b.status === "CONFIRMED" && b.startsAt.getTime() > now && (
+                    <div className="bk-row-actions">
+                      <CancelBooking
+                        bookingId={b.id}
+                        title={b.title}
+                        startsAt={b.startsAt.toISOString()}
+                        currency={b.currency}
+                        totalAmountMinor={b.totalAmountMinor}
+                      />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

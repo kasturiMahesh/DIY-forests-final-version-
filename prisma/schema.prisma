@@ -1,4 +1,5 @@
 // Phase A: User. Phase B2: webinar sessions, bookings, payment-webhook idempotency. Phase B3: video leads + watch events.
+// Support pass: booking cancellations and refunds, support requests, password reset tokens.
 // Money is stored as integer paise (INR x 100) everywhere, matching the payment gateway's units.
 
 generator client {
@@ -63,6 +64,14 @@ enum BookingStatus {
   EXPIRED
 }
 
+/// Where a cancellation's refund stands. NOT_APPLICABLE: the refund amount was 0.
+enum RefundStatus {
+  NOT_APPLICABLE
+  PENDING
+  PROCESSED
+  FAILED
+}
+
 model Booking {
   id               String         @id @default(cuid())
   user             User           @relation(fields: [userId], references: [id])
@@ -91,6 +100,17 @@ model Booking {
   reviewedAt        DateTime?
   reviewedBy        User?         @relation("BookingReviewer", fields: [reviewedByUserId], references: [id])
   reviewedByUserId  String?
+
+  /// Cancellation (by the customer, or by an admin cancelling the whole session). NOT part of the immutable
+  /// price snapshot. refundAmountMinor is in the booking's currency, 0..totalAmountMinor (DB CHECK).
+  cancelledAt       DateTime?
+  cancelReason      String?
+  /// 0, 50 or 100 (DB CHECK), from lib/refund-policy.ts at the moment of cancellation.
+  refundPercent     Int?
+  refundAmountMinor Int?
+  refundStatus      RefundStatus?
+  /// The gateway's refund id (rfnd_...). Refund webhooks are matched on it.
+  razorpayRefundId  String?       @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
