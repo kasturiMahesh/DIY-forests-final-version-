@@ -13,8 +13,8 @@ export async function registerNode() {
   const mode = paymentModeLabel();
   console.log(`[startup] payments: ${mode}${mode === "razorpay live" ? " (REAL MONEY)" : ""}`);
 
-  // Open the database connection now, so the load balancer's first health check (2-second budget) does not
-  // also pay for loading the Prisma engine. A failure here is not fatal: /api/health reports it.
+  // Open the database connection now, so the first /api/health/deep check (2-second budget) does not
+  // also pay for loading the Prisma engine. A failure here is not fatal: /api/health/deep reports it.
   try {
     const { prisma } = await import("./lib/prisma");
     await prisma.$connect();

@@ -33,10 +33,15 @@ Contents:
 live (REAL MONEY)` for example; never a key), connects to the database, and runs the stuck-refund check, which then
    repeats every 10 minutes.
 
-`GET /api/health` answers `200 {"ok":true}` when the database replies to `SELECT 1` within 2 seconds, otherwise
-`503 {"ok":false}`. It needs no login, is never cached and says nothing about the error. A request that arrives in
-the first second or two after start, while the database driver is still loading, can get a 503; give the service a
-health check grace period of at least 60 seconds.
+There are two health checks. Neither needs a login, both are never cached, and neither says anything about an error:
+
+- `GET /api/health` is the **liveness** check, for the ECS / load balancer health check. It answers `200 {"ok":true}`
+  whenever the server is up and never calls the database, so a database outage does not make ECS replace every
+  container (new ones could not reach the database either, and all traffic would drop).
+- `GET /api/health/deep` is the **database** check, for alarms (see [Alarms](#alarms)). It answers `200 {"ok":true}`
+  when the database replies to `SELECT 1` within 2 seconds, otherwise `503 {"ok":false}`.
+
+Keep a health check grace period of about 60 seconds, so the migrations step (above) has time to finish.
 
 ## Environment variables
 
@@ -132,7 +137,7 @@ Create it once, in the console (ECS, Express Mode) or with `aws ecs create-expre
 
 - Image: `<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/diy-forests:<TAG>`, container port `3000`.
 - CPU 0.5 vCPU, memory 1 GB; scaling minimum 1, maximum 3 tasks.
-- Health check path: `/api/health`.
+- Health check path: `/api/health` (liveness only; never `/api/health/deep`).
 - Environment variables: the non-secret rows of the table above.
 - Secrets: each secret row, with the value set to the parameter's ARN
   (`arn:aws:ssm:ap-south-1:<ACCOUNT_ID>:parameter/diyforests/prod/DATABASE_URL`, ...).
@@ -156,6 +161,27 @@ aws ecs update-express-gateway-service --region ap-south-1 --service-arn $SERVIC
 
 ECS starts the new tasks, waits for `/api/health`, then stops the old ones. If the new container fails its startup
 check (a configuration error) the old tasks keep serving.
+
+## Alarms
+
+Watch `/api/health/deep` from outside, so an alarm fires when the site is up but cannot reach the database. A Route 53
+health check is the simplest way. Its metrics are always in us-east-1, so the alarm and its SNS topic go there too:
+
+```sh
+aws route53 create-health-check --caller-reference diyforests-deep-$(date +%s) \
+  --health-check-config Type=HTTPS,FullyQualifiedDomainName=<DOMAIN>,Port=443,ResourcePath=/api/health/deep,RequestInterval=30,FailureThreshold=3
+# note the HealthCheck.Id it prints, then:
+aws sns create-topic --region us-east-1 --name diyforests-alarms
+aws sns subscribe --region us-east-1 --topic-arn arn:aws:sns:us-east-1:<ACCOUNT_ID>:diyforests-alarms \
+  --protocol email --notification-endpoint <YOUR_EMAIL>      # confirm the email it sends
+aws cloudwatch put-metric-alarm --region us-east-1 --alarm-name diyforests-database-health \
+  --namespace AWS/Route53 --metric-name HealthCheckStatus --dimensions Name=HealthCheckId,Value=<HEALTH_CHECK_ID> \
+  --statistic Minimum --period 60 --evaluation-periods 2 --threshold 1 --comparison-operator LessThanThreshold \
+  --treat-missing-data breaching --alarm-actions arn:aws:sns:us-east-1:<ACCOUNT_ID>:diyforests-alarms
+```
+
+A CloudWatch Synthetics canary or any uptime service pointed at `https://<DOMAIN>/api/health/deep` works just as well.
+Do not use `/api/health/deep` as the ECS health check.
 
 ## IAM
 
