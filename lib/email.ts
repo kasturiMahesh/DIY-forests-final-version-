@@ -148,3 +148,60 @@ export function sendCancellationEmail(
     text: lines.join("\n"),
   });
 }
+
+// ---------- Support requests ----------
+
+export interface SupportEmailData {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  topicLabel: string;
+  message: string;
+  createdAt: Date;
+}
+
+/** Where contact-form notifications go. */
+export const supportInbox = () => process.env.SUPPORT_INBOX_EMAIL?.trim() || "afforestt@gmail.com";
+
+/** Acknowledgement to the customer who sent the contact form. */
+export function sendSupportAcknowledgement(r: SupportEmailData): Promise<string> {
+  return sendEmail({
+    to: r.email,
+    subject: "We've received your message",
+    text: [
+      greeting(r.name),
+      "",
+      "Thanks for getting in touch. We've received your message and will reply to this email address soon.",
+      "",
+      `Topic:     ${r.topicLabel}`,
+      `Reference: ${r.id}`,
+      "",
+      "Your message:",
+      r.message,
+      ...SIGN_OFF,
+    ].join("\n"),
+  });
+}
+
+/** Notification to the support inbox. Reply-To is the customer, so answering the email reaches them. */
+export function sendSupportNotification(r: SupportEmailData): Promise<string> {
+  return sendEmail({
+    to: supportInbox(),
+    replyTo: r.email,
+    subject: `New support request: ${r.topicLabel} from ${oneLine(r.name)}`,
+    text: [
+      "A new message arrived through the contact form.",
+      "",
+      `From:      ${oneLine(r.name)} <${oneLine(r.email)}>`,
+      `Phone:     ${r.phone ?? "(not given)"}`,
+      `Topic:     ${r.topicLabel}`,
+      `Received:  ${istDateTime(r.createdAt)}`,
+      `Reference: ${r.id}`,
+      "",
+      r.message,
+      "",
+      "Reply to this email to answer the customer, then update the request in the admin support inbox.",
+    ].join("\n"),
+  });
+}

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteShell } from "@/components/SiteShell";
+import { ContactForm } from "@/components/support/ContactForm";
+import { auth } from "@/lib/auth";
 import {
   HELP_PATH,
   SUPPORT_EMAIL,
@@ -14,7 +16,8 @@ export const metadata: Metadata = {
     "Get in touch with DIY Forests about the webinar, payments and refunds, the videos or your account.",
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const session = await auth();
   return (
     <SiteShell>
       <main id="top" className="cp">
@@ -44,6 +47,12 @@ export default function ContactPage() {
                 </dd>
               </div>
             </dl>
+          </section>
+
+          <section className="cp-section" aria-labelledby="ct-form">
+            <h2 id="ct-form">Send us a message</h2>
+            <p>Tell us what you need and we&apos;ll reply by email.</p>
+            <ContactForm name={session?.user?.name ?? ""} email={session?.user?.email ?? ""} />
           </section>
         </div>
       </main>

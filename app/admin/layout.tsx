@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { lookupAdmin } from "@/lib/admin";
+import { countNewSupportRequests } from "@/lib/admin-queries";
 import { signOut } from "@/lib/auth";
 import "./admin.css";
 
@@ -26,6 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const r = await lookupAdmin();
   if (r.state !== "admin") return <div className="adm-bare">{children}</div>;
   const { admin } = r;
+  const newSupport = await countNewSupportRequests();
   return (
     <div className="adm">
       <aside className="adm-side">
@@ -36,7 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <small>Admin</small>
           </span>
         </div>
-        <AdminNav />
+        <AdminNav newSupport={newSupport} />
         <div className="adm-who">
           <span title={admin.email}>{admin.name || admin.email}</span>
           <form action={logout}>

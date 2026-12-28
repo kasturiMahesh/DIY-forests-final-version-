@@ -2746,6 +2746,37 @@ header.site .brand {
   color: var(--ink-soft);
 }
 
+.contact-form {
+  max-width: 560px;
+}
+.contact-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.contact-select:focus {
+  outline: 3px solid rgba(165, 100, 75, 0.16);
+  outline-offset: 2px;
+  border-color: var(--forest);
+}
+.contact-select[aria-invalid="true"] {
+  border-color: var(--earth);
+}
+/* Off-screen, not display:none, so simple bots still see and fill it. */
+.hp-field {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 /* ---- Customer account: sign-up, sign-in, My bookings, header account menu ---- */
 .auth {
   padding: clamp(28px, 5vw, 64px) 0 clamp(50px, 7vw, 96px);

@@ -1,5 +1,11 @@
 // Read queries for the admin screens. Callers must already have passed requireAdmin*().
-import { Prisma, type BookingStatus, type Currency } from "@prisma/client";
+import {
+  Prisma,
+  type BookingStatus,
+  type Currency,
+  type SupportStatus,
+  type SupportTopic,
+} from "@prisma/client";
 import { heldSeatsWhere, HOLD_MINUTES } from "./booking-service";
 import { prisma } from "./prisma";
 
@@ -185,3 +191,41 @@ export async function listSessionsWithSeats(now = new Date()) {
     }),
   );
 }
+
+// ---------- Support inbox ----------
+
+export interface SupportFilters {
+  status?: SupportStatus;
+  topic?: SupportTopic;
+  page?: number;
+}
+
+export async function listSupportRequests(f: SupportFilters) {
+  const where: Prisma.SupportRequestWhereInput = {
+    ...(f.status ? { status: f.status } : {}),
+    ...(f.topic ? { topic: f.topic } : {}),
+  };
+  const page = Math.max(1, f.page ?? 1);
+  const [rows, total] = await Promise.all([
+    prisma.supportRequest.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.supportRequest.count({ where }),
+  ]);
+  return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+export const getSupportRequest = (id: string) =>
+  prisma.supportRequest.findUnique({
+    where: { id },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      resolvedBy: { select: { name: true, email: true } },
+    },
+  });
+
+export const countNewSupportRequests = () =>
+  prisma.supportRequest.count({ where: { status: "NEW" } });

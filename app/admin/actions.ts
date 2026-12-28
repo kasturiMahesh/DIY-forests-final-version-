@@ -184,3 +184,23 @@ export async function cancelSessionAndRefundAll(formData: FormData) {
     `Session cancelled. ${cancelled} confirmed booking(s) cancelled at 100% and emailed: ${refunded} refund(s) sent, ${failed} failed${failed ? " (see Webinar Bookings, filter Refund failed)" : ""}.`,
   );
 }
+
+// ---------- Support inbox ----------
+
+export async function setSupportRequestStatus(formData: FormData) {
+  const admin = await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  const to = String(formData.get("to") ?? "");
+  const path = `/admin/support/${encodeURIComponent(id)}`;
+  if (to !== "IN_PROGRESS" && to !== "RESOLVED") back(path, "error", "Invalid status.");
+  const r = await prisma.supportRequest.updateMany({
+    where: { id },
+    data:
+      to === "RESOLVED"
+        ? { status: "RESOLVED", resolvedAt: new Date(), resolvedByUserId: admin.id }
+        : { status: "IN_PROGRESS", resolvedAt: null, resolvedByUserId: null },
+  });
+  revalidatePath("/admin", "layout");
+  if (!r.count) back("/admin/support", "error", "Support request not found.");
+  back(path, "notice", to === "RESOLVED" ? "Marked as resolved." : "Marked as in progress.");
+}
