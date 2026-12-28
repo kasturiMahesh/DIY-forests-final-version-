@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { WEBINAR_RESERVE_PATH } from "@/lib/auth-routes";
 import { useRequireSession } from "@/lib/use-require-session";
 import { countdown, formatWebinarDateTimeIST } from "@/lib/format";
-import { formatMinor } from "@/lib/pricing";
+import { computeGstPaise, formatMinor, GST_RATE_PERCENT } from "@/lib/pricing";
 import { WEBINAR } from "@/lib/mock-data";
 import { useUI } from "@/lib/ui-context";
 
@@ -166,11 +166,26 @@ export function WebinarSection() {
             </div>
           </a>
           <div className="webinar-right">
-            <span className="price">{w ? formatMinor("INR", w.pricePaise) : ""}</span>
             {w && (
-              <small style={{ fontSize: ".74rem", color: "var(--muted, #6b5b52)" }}>
-                + GST in India · {formatMinor("USD", w.priceUsdCents)} elsewhere
-              </small>
+              <dl className="price-table" aria-label="Seat price">
+                <div className="price-row">
+                  <dt>
+                    India
+                    <span>
+                      {formatMinor("INR", w.pricePaise)} + {GST_RATE_PERCENT}% GST (
+                      {formatMinor("INR", computeGstPaise(w.pricePaise))})
+                    </span>
+                  </dt>
+                  <dd>{formatMinor("INR", w.pricePaise + computeGstPaise(w.pricePaise))}</dd>
+                </div>
+                <div className="price-row">
+                  <dt>
+                    Other countries
+                    <span>Flat price, no GST</span>
+                  </dt>
+                  <dd>{formatMinor("USD", w.priceUsdCents)}</dd>
+                </div>
+              </dl>
             )}
             <button
               className="btn btn-primary"

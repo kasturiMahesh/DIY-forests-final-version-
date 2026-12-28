@@ -690,6 +690,44 @@ section {
   color: var(--forest);
 }
 
+.price-table {
+  margin: 0 0 0.9em;
+  min-width: 260px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.45);
+  text-align: left;
+}
+.price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 14px;
+}
+.price-row + .price-row {
+  border-top: 1px solid var(--line);
+}
+.price-row dt {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--forest);
+}
+.price-row dt span {
+  display: block;
+  font-weight: 400;
+  font-size: 0.74rem;
+  color: var(--muted, #6b5b52);
+}
+.price-row dd {
+  margin: 0;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+  color: var(--forest);
+  white-space: nowrap;
+}
+
 /* ---- Payment method chips ---- */
 .pay-methods {
   display: flex;
@@ -2281,6 +2319,16 @@ header.site .brand {
 }
 .am-gallery {
   padding: 0 0 clamp(36px, 5vw, 60px);
+}
+.am-photo {
+  margin: 0 auto;
+  max-width: 960px;
+}
+.am-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
 }
 .am-h3 {
   margin: clamp(28px, 4vw, 40px) 0 14px;

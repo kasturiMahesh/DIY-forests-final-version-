@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { formatWebinarDateTimeIST } from "@/lib/format";
 import { WEBINAR } from "@/lib/mock-data";
-import { formatMinor } from "@/lib/pricing";
+import { computeGstPaise, formatMinor, GST_RATE_PERCENT } from "@/lib/pricing";
 import { useUI } from "@/lib/ui-context";
 import { WebinarCountdown } from "../WebinarSection";
 import { StickyBooking } from "./StickyBooking";
@@ -20,7 +20,9 @@ function useLive() {
       ? "Loading…"
       : "No webinar scheduled yet";
   const price = w ? formatMinor("INR", w.pricePaise) : "";
-  const priceNote = w ? `+ GST in India · ${formatMinor("USD", w.priceUsdCents)} elsewhere` : "";
+  const priceNote = w
+    ? `+ ${GST_RATE_PERCENT}% GST = ${formatMinor("INR", w.pricePaise + computeGstPaise(w.pricePaise))} in India · ${formatMinor("USD", w.priceUsdCents)} (no GST) in other countries`
+    : "";
   const seats = w
     ? seatsLeft > 0
       ? `Only ${seatsLeft} of ${w.capacity} seats left`

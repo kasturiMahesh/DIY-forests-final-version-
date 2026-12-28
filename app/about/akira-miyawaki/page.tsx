@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MiyawakiCarousel } from "@/components/about/MiyawakiCarousel";
+import Image from "next/image";
 import { SiteShell } from "@/components/SiteShell";
 import {
   MIYAWAKI_AWARDS,
   MIYAWAKI_BIOGRAPHY,
   MIYAWAKI_FACTS,
   MIYAWAKI_METHOD_INTRO,
-  MIYAWAKI_SLIDES,
   MIYAWAKI_STEPS,
 } from "@/lib/miyawaki-content";
 
@@ -35,9 +34,18 @@ export default function AkiraMiyawakiPage() {
         <section className="am-gallery" aria-labelledby="am-photos-heading">
           <div className="wrap">
             <h2 id="am-photos-heading" className="sr-only">
-              Photographs
+              Photograph
             </h2>
-            <MiyawakiCarousel slides={MIYAWAKI_SLIDES} />
+            <figure className="am-photo">
+              <Image
+                src="/images/miyawaki/akira-miyawaki-sapling.webp"
+                alt="Akira Miyawaki in a straw hat and orange jacket, holding a microphone and a native sapling in a pot against a blue sky."
+                width={960}
+                height={699}
+                priority
+                sizes="(max-width: 960px) 100vw, 960px"
+              />
+            </figure>
           </div>
         </section>
 
