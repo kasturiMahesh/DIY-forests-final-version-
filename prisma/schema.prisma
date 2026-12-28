@@ -17,20 +17,23 @@ enum Role {
 }
 
 model User {
-  id               String                @id @default(cuid())
-  email            String                @unique
-  passwordHash     String
-  name             String?
-  role             Role                  @default(CUSTOMER)
-  bookings         Booking[]
+  id                String                @id @default(cuid())
+  email             String                @unique
+  passwordHash      String
+  name              String?
+  role              Role                  @default(CUSTOMER)
+  bookings          Booking[]
   /// Admin audit trail: flagged items this user marked as reviewed.
-  reviewedBookings Booking[]             @relation("BookingReviewer")
-  reviewedEvents   PaymentWebhookEvent[] @relation("EventReviewer")
+  reviewedBookings  Booking[]             @relation("BookingReviewer")
+  reviewedEvents    PaymentWebhookEvent[] @relation("EventReviewer")
   /// Contact-form requests sent while signed in, and the ones this admin resolved.
-  supportRequests  SupportRequest[]      @relation("SupportRequester")
-  resolvedSupport  SupportRequest[]      @relation("SupportResolver")
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
+  supportRequests   SupportRequest[]      @relation("SupportRequester")
+  resolvedSupport   SupportRequest[]      @relation("SupportResolver")
+  resetTokens       PasswordResetToken[]
+  /// Set whenever the password changes. Sessions signed in before this moment are rejected (lib/auth.ts).
+  passwordChangedAt DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
 }
 
 enum SessionStatus {
@@ -222,4 +225,20 @@ model SupportRequest {
 
   @@index([status, createdAt])
   @@index([topic])
+}
+
+/// A "forgot password" link. Only the SHA-256 hash of the token is stored; the raw token exists only in the email.
+/// Single use (usedAt), 30-minute lifetime, and a new request deletes the user's earlier unused tokens.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  /// Hex SHA-256 of the raw token.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  requestIp String?
+
+  @@index([userId])
 }

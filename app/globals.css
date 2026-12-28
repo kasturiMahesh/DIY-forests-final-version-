@@ -2856,6 +2856,23 @@ header.site .brand {
   border-radius: var(--radius-s);
   background: rgba(165, 100, 75, 0.08);
 }
+.auth-forgot {
+  margin: -8px 0 4px;
+  font-size: 0.85rem;
+}
+.auth-forgot a {
+  display: inline-block;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--forest-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-subhead {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+  color: var(--forest);
+}
 .auth-check {
   display: flex;
   align-items: center;

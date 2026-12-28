@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
-import { signUpUrl } from "@/lib/auth-routes";
+import { forgotUrl, signUpUrl } from "@/lib/auth-routes";
 import { AuthField } from "./AuthField";
 
 export function SignInForm({ redirectTo }: { redirectTo: string }) {
@@ -64,6 +64,9 @@ export function SignInForm({ redirectTo }: { redirectTo: string }) {
         maxLength={200}
         required
       />
+      <p className="auth-forgot">
+        <Link href={forgotUrl(redirectTo)}>Forgot password?</Link>
+      </p>
       <label className="auth-check">
         <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
         Show password

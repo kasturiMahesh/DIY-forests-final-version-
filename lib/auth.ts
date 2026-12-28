@@ -21,6 +21,8 @@ declare module "@auth/core/jwt" {
   interface JWT {
     id?: string;
     role?: Role;
+    /** When this sign-in happened (ms). A password change after it invalidates the token. */
+    signedInAt?: number;
   }
 }
 
@@ -60,12 +62,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    // `user` is only present at sign-in; copy id + role into the token once.
-    jwt({ token, user }) {
+    // `user` is only present at sign-in; copy id + role into the token once and stamp the sign-in time.
+    // On every later request the token is checked against User.passwordChangedAt: a password change (forgot
+    // password) signs out every session that signed in before it. Returning null clears the session cookie.
+    // (The admin role is still re-checked from the database separately, in lib/admin.ts.)
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.signedInAt = Date.now();
+        return token;
       }
+      if (!token.id) return token;
+      const row = await prisma.user.findUnique({
+        where: { id: token.id },
+        select: { passwordChangedAt: true },
+      });
+      if (!row) return null; // the account no longer exists
+      // Tokens from before this check existed have no stamp: treat them as signed in at time 0 (safest).
+      const signedInAt = token.signedInAt ?? 0;
+      if (row.passwordChangedAt && row.passwordChangedAt.getTime() > signedInAt) return null;
       return token;
     },
     session({ session, token }) {

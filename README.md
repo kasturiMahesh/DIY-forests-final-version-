@@ -62,6 +62,10 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
 - Pages: `/account/sign-up`, `/account/sign-in`, `/account/bookings` (signed-in only). Both forms accept
   `?redirect=/some/path` (same-site paths only) to return the visitor to where they came from.
 - Sign-up is `POST /api/account/sign-up` and always creates a `CUSTOMER`. Only the CLI script above can create an admin.
+- Forgot password: `/account/forgot-password` emails a single-use link (30 minutes) to `/account/reset-password`.
+  The answer is the same whether or not the email has an account. Only a SHA-256 of the token is stored. Changing the
+  password sets `User.passwordChangedAt`, which signs out every session that signed in before it. The link uses
+  `NEXTAUTH_URL`.
 - Reserving a seat, opening checkout and submitting checkout each re-check the session and send signed-out visitors to
   sign-in.
 

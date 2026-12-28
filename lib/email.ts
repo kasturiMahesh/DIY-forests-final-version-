@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { RESET_TOKEN_MINUTES } from "./auth-routes";
 import { formatMinor, type Currency } from "./pricing";
 import { HALF_REFUND_DAYS, REFUND_BANK_DAYS } from "./refund-policy";
 
@@ -202,6 +203,53 @@ export function sendSupportNotification(r: SupportEmailData): Promise<string> {
       r.message,
       "",
       "Reply to this email to answer the customer, then update the request in the admin support inbox.",
+    ].join("\n"),
+  });
+}
+
+// ---------- Password reset ----------
+
+/** The reset link. The link holds the raw token, so it is never logged (only the .eml file contains it). */
+export function sendPasswordResetEmail(r: {
+  to: string;
+  name: string | null;
+  link: string;
+}): Promise<string> {
+  return sendEmail({
+    to: r.to,
+    subject: "Reset your DIY Forests password",
+    text: [
+      greeting(r.name),
+      "",
+      "We received a request to reset the password for your DIY Forests account. Use this link to choose a new one:",
+      "",
+      r.link,
+      "",
+      `The link expires in ${RESET_TOKEN_MINUTES} minutes and works once.`,
+      "",
+      "If you didn't ask for this, ignore this email; your password stays the same.",
+      ...SIGN_OFF,
+    ].join("\n"),
+  });
+}
+
+/** Sent after a password change, so the owner notices a change they did not make. */
+export function sendPasswordChangedEmail(r: {
+  to: string;
+  name: string | null;
+  at: Date;
+}): Promise<string> {
+  return sendEmail({
+    to: r.to,
+    subject: "Your DIY Forests password was changed",
+    text: [
+      greeting(r.name),
+      "",
+      `The password for your DIY Forests account was changed on ${istDateTime(r.at)}.`,
+      "You have been signed out on your other devices.",
+      "",
+      "If you didn't do this, reset your password straight away from the sign-in page, and contact us.",
+      ...SIGN_OFF,
     ].join("\n"),
   });
 }
