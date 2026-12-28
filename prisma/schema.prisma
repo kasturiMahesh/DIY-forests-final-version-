@@ -264,3 +264,16 @@ model PasswordResetToken {
 
   @@index([userId])
 }
+
+/// Fixed-window rate-limit counters (lib/rate-limit.ts), stored here so every server shares them and they survive a
+/// restart. One row per key per window; each hit is one atomic INSERT ... ON CONFLICT DO UPDATE ... RETURNING.
+/// Expired rows are deleted now and then by the limiter itself.
+model RateLimitCounter {
+  key         String
+  windowStart DateTime
+  count       Int
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
+}

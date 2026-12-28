@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return NextResponse.json({ ok: false, message: "Unsupported request." }, { status: 415 });
   }
-  if (!allow(`reset:ip:${clientIp(request) ?? "unknown"}`, 20, 15 * 60_000)) {
+  if (!(await allow(`reset:ip:${clientIp(request) ?? "unknown"}`, 20, 15 * 60_000))) {
     return NextResponse.json(
       { ok: false, message: "Too many attempts. Please wait 15 minutes and try again." },
       { status: 429, headers: noStore },

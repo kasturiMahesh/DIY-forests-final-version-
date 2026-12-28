@@ -19,7 +19,8 @@ const fail = (status: number, message: string) =>
 
 export async function POST(request: Request) {
   const ip = clientIp(request);
-  if (!allow(`view:${ip ?? "unknown"}`, 240, 60_000)) return fail(429, "Too many requests.");
+  if (!(await allow(`view:${ip ?? "unknown"}`, 240, 60_000)))
+    return fail(429, "Too many requests.");
   if (!request.headers.get("content-type")?.includes("application/json"))
     return fail(415, "Unsupported request.");
   let b: { videoId?: unknown; anonSessionId?: unknown; type?: unknown; watchedSeconds?: unknown };

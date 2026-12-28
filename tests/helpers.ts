@@ -16,7 +16,7 @@ export { OUTBOX, prisma };
 /** Empties every table this test suite writes to. */
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "PaymentWebhookEvent", "BookingRefund", "Booking", "WebinarSession", "SupportRequest", "PasswordResetToken", "User" CASCADE`,
+    `TRUNCATE "RateLimitCounter", "PaymentWebhookEvent", "BookingRefund", "Booking", "WebinarSession", "SupportRequest", "PasswordResetToken", "User" CASCADE`,
   );
   rmSync(OUTBOX, { recursive: true, force: true });
   mkdirSync(OUTBOX, { recursive: true });

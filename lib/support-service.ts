@@ -35,8 +35,8 @@ export async function submitSupportRequest(
   }
 
   // Both limits are counted on every valid attempt (no short-circuit), so one cannot be used to dodge the other.
-  const ipOk = allow(`support:ip:${ctx.ip ?? "unknown"}`, SUPPORT_LIMIT_PER_HOUR, HOUR);
-  const emailOk = allow(`support:email:${v.value.email}`, SUPPORT_LIMIT_PER_HOUR, HOUR);
+  const ipOk = await allow(`support:ip:${ctx.ip ?? "unknown"}`, SUPPORT_LIMIT_PER_HOUR, HOUR);
+  const emailOk = await allow(`support:email:${v.value.email}`, SUPPORT_LIMIT_PER_HOUR, HOUR);
   if (!ipOk || !emailOk) {
     return {
       status: 429,

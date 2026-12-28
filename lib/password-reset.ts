@@ -175,8 +175,8 @@ export async function handleForgotPassword(
       body: { ok: false, errors: { email: "Please enter a valid email address." } },
     };
   }
-  const ipOk = allow(`forgot:ip:${ctx.ip ?? "unknown"}`, FORGOT_PER_IP, FORGOT_WINDOW_MS);
-  const emailOk = allow(`forgot:email:${email}`, FORGOT_PER_EMAIL, FORGOT_WINDOW_MS);
+  const ipOk = await allow(`forgot:ip:${ctx.ip ?? "unknown"}`, FORGOT_PER_IP, FORGOT_WINDOW_MS);
+  const emailOk = await allow(`forgot:email:${email}`, FORGOT_PER_EMAIL, FORGOT_WINDOW_MS);
   if (!ipOk || !emailOk) {
     await pad();
     return {
