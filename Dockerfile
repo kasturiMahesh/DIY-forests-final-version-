@@ -77,6 +77,9 @@ COPY --from=builder --chown=app:app /app/data ./data
 # The standalone output brings the root package.json, whose scripts need tsx and the source tree. This one's
 # scripts run the bundled files instead, so `npm run admin:create` works in the container.
 COPY --chown=app:app docker/runtime-package.json ./package.json
+# The only folder the app user can write in /app: EMAIL_TRANSPORT=file writes tmp/emails/ (local checks only;
+# production uses SES). Everything else in the image stays read-only to the app.
+RUN mkdir -p /app/tmp && chown app:app /app/tmp
 
 USER app
 EXPOSE 3000
