@@ -355,16 +355,16 @@ export async function processPaymentEvent(
             booking,
           );
         }
-        // A payment that lands after the 15-minute hold, or on a FAILED booking (which holds no seat), needs a
-        // seat to still be free: re-check capacity.
+        // A payment that lands after the 15-minute hold needs a seat to still be free: re-check capacity.
+        // Within the hold the booking still owns its seat, even if an earlier attempt FAILED.
         const holdExpired = booking.createdAt.getTime() <= now.getTime() - HOLD_MINUTES * 60_000;
-        if (holdExpired || booking.status === "FAILED") {
+        if (holdExpired) {
           const held = await tx.booking.count({
             where: { ...heldSeatsWhere(session.id, now), id: { not: booking.id } },
           });
           if (held >= session.capacity) {
             return flag(
-              `Late payment ${pay.paymentId}: ${booking.status === "FAILED" ? "the booking had been marked FAILED" : `the ${HOLD_MINUTES}-minute hold had expired`} and the session is now full`,
+              `Late payment ${pay.paymentId}: the ${HOLD_MINUTES}-minute hold had expired and the session is now full`,
               booking,
             );
           }

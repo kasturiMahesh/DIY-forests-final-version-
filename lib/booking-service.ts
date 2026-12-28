@@ -58,16 +58,20 @@ interface LockedSession {
 }
 
 /**
- * The seats a session is holding right now: every CONFIRMED booking, plus PENDING_PAYMENT bookings created
- * within the last HOLD_MINUTES. Older pending bookings are abandoned and do NOT count, so stuck carts
- * cannot permanently eat seats. This one definition is used for the capacity check and (later) the
+ * The seats a session is holding right now: every CONFIRMED booking, plus PENDING_PAYMENT and FAILED bookings
+ * created within the last HOLD_MINUTES. FAILED counts because Razorpay lets the customer retry a declined card
+ * on the same order: reselling the seat mid-retry would charge them for a seat they can't have. Older unpaid
+ * bookings are abandoned and do NOT count, so stuck carts cannot permanently eat seats. This one definition is used for the capacity check and (later) the
  * "seats remaining" shown in the UI.
  */
 export function heldSeatsWhere(sessionId: string, now: Date): Prisma.BookingWhereInput {
   const cutoff = new Date(now.getTime() - HOLD_MS);
   return {
     webinarSessionId: sessionId,
-    OR: [{ status: "CONFIRMED" }, { status: "PENDING_PAYMENT", createdAt: { gt: cutoff } }],
+    OR: [
+      { status: "CONFIRMED" },
+      { status: { in: ["PENDING_PAYMENT", "FAILED"] }, createdAt: { gt: cutoff } },
+    ],
   };
 }
 
@@ -147,14 +151,7 @@ export async function createPendingBooking(
 
         // 2. One active booking per user per session.
         const mine = await tx.booking.findFirst({
-          where: {
-            userId,
-            webinarSessionId: session.id,
-            OR: [
-              { status: "CONFIRMED" },
-              { status: "PENDING_PAYMENT", createdAt: { gt: new Date(now.getTime() - HOLD_MS) } },
-            ],
-          },
+          where: { userId, ...heldSeatsWhere(session.id, now) },
           orderBy: { createdAt: "desc" },
         });
         if (mine?.status === "CONFIRMED") {
@@ -167,10 +164,16 @@ export async function createPendingBooking(
         // Currency and amounts are decided HERE, server-side, from the country code (never from the client).
         const amount = computeMinorAmounts(input.countryCode, session);
         if (mine && mine.currency === amount.currency) {
-          // Same pending booking (it already holds a seat): refresh the contact details, keep the snapshot.
+          // Same unpaid booking (it already holds a seat): refresh the contact details, keep the snapshot.
+          // A FAILED one goes back to pending so the retry reuses its order; a second order could be paid twice.
           const updated = await tx.booking.update({
             where: { id: mine.id },
-            data: { phone: input.phone, countryCode: input.countryCode, location: input.location },
+            data: {
+              status: "PENDING_PAYMENT",
+              phone: input.phone,
+              countryCode: input.countryCode,
+              location: input.location,
+            },
           });
           return { ok: true, existing: true, booking: view(updated) };
         }
@@ -220,6 +223,8 @@ export interface PaymentInfo {
   currency: CurrencyCode;
   /** Amount to pay, in minor units (always the booking's snapshotted total). */
   amountMinor: number;
+  /** Seconds until the seat hold ends, by the server's clock (the visitor's clock may be wrong). */
+  holdSecondsLeft: number;
   /** Razorpay mode only: the PUBLIC key id Checkout.js needs. */
   keyId?: string;
 }
@@ -251,6 +256,7 @@ export async function ensurePaymentOrder(bookingId: string): Promise<PaymentInfo
     orderId,
     currency: b.currency,
     amountMinor: b.totalAmountMinor,
+    holdSecondsLeft: Math.max(0, Math.floor((b.createdAt.getTime() + HOLD_MS - Date.now()) / 1000)),
     ...(gateway.publicKeyId ? { keyId: gateway.publicKeyId } : {}),
   };
 }
