@@ -2552,18 +2552,6 @@ header.site .brand {
 .am-awards + .founder-cta {
   margin-top: 28px;
 }
-/* One-line fine-print citation at the foot of the page (same weight as the award notes). */
-.am-cite {
-  margin: 32px 0 0;
-  font-size: 0.76rem;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-.am-cite a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
 /* ---- Support content pages: Help centre, Refund policy, Contact us ---- */
 .cp {
