@@ -79,6 +79,21 @@ export function productionEnvProblems(env: Env = process.env): string[] {
     );
   }
 
+  // Email: Amazon SES in production (file output would silently drop every customer email).
+  const transport = env.EMAIL_TRANSPORT?.trim().toLowerCase();
+  if (transport !== "ses" && !(local && transport === "file")) {
+    problems.push(
+      `EMAIL_TRANSPORT must be "ses" in production (got ${transport ? `"${transport}"` : "nothing"}).`,
+    );
+  }
+  if (!env.EMAIL_FROM?.trim()) {
+    problems.push(
+      'EMAIL_FROM must be set to a verified SES sender, e.g. "DIY Forests <bookings@your-domain>".',
+    );
+  } else if (/[\r\n]/.test(env.EMAIL_FROM)) {
+    problems.push("EMAIL_FROM must be a single line.");
+  }
+
   return problems;
 }
 

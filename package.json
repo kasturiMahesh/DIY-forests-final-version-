@@ -19,6 +19,7 @@
     "test": "node --env-file=.env.local scripts/test-db.mjs && node --env-file=.env.local ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@prisma/client": "^6.19.3",
     "maxmind": "^5.1.1",
     "next": "^15.5.29",

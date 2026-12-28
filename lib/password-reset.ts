@@ -58,11 +58,12 @@ export async function requestPasswordReset(
   const params = new URLSearchParams({ token: raw });
   if (opts.redirectTo && opts.redirectTo !== "/") params.set("redirect", opts.redirectTo);
   const link = `${siteUrl()}${RESET_PATH}?${params}`;
-  void sendPasswordResetEmail({ to: user.email, name: user.name, link }).catch((err) =>
-    console.error(
-      "[password-reset] email failed for a reset request",
-      err instanceof Error ? err.message : "",
-    ),
+  void sendPasswordResetEmail({ to: user.email, name: user.name, link, userId: user.id }).catch(
+    (err) =>
+      console.error(
+        "[password-reset] email failed for a reset request",
+        err instanceof Error ? err.message : "",
+      ),
   );
 }
 
@@ -135,7 +136,7 @@ export async function resetPasswordWithToken(
       where: { id: userId },
       select: { email: true, name: true },
     });
-    await sendPasswordChangedEmail({ to: user.email, name: user.name, at: now });
+    await sendPasswordChangedEmail({ to: user.email, name: user.name, at: now, userId });
   } catch (err) {
     console.error("[password-reset] password changed but the notification failed", err);
   }

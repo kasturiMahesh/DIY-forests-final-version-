@@ -19,21 +19,32 @@ export const orphanEventWhere: Prisma.PaymentWebhookEventWhereInput = {
 
 export async function getOverview(now = new Date()) {
   const cutoff = new Date(now.getTime() - HOLD_MINUTES * 60_000);
-  const [confirmed, pending, expiredUnpaid, leads, leadEmails, flaggedBookings, orphanEvents] =
-    await Promise.all([
-      prisma.booking.groupBy({
-        by: ["currency"],
-        where: { status: "CONFIRMED" },
-        _sum: { totalAmountMinor: true },
-        _count: { _all: true },
-      }),
-      prisma.booking.count({ where: { status: "PENDING_PAYMENT", createdAt: { gt: cutoff } } }),
-      prisma.booking.count({ where: { status: "PENDING_PAYMENT", createdAt: { lte: cutoff } } }),
-      prisma.videoLead.count(),
-      prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(DISTINCT "email") AS n FROM "VideoLead"`,
-      prisma.booking.count({ where: { flaggedForReview: true } }),
-      prisma.paymentWebhookEvent.count({ where: orphanEventWhere }),
-    ]);
+  const [
+    confirmed,
+    pending,
+    expiredUnpaid,
+    leads,
+    leadEmails,
+    flaggedBookings,
+    orphanEvents,
+    emailFailures,
+  ] = await Promise.all([
+    prisma.booking.groupBy({
+      by: ["currency"],
+      where: { status: "CONFIRMED" },
+      _sum: { totalAmountMinor: true },
+      _count: { _all: true },
+    }),
+    prisma.booking.count({ where: { status: "PENDING_PAYMENT", createdAt: { gt: cutoff } } }),
+    prisma.booking.count({ where: { status: "PENDING_PAYMENT", createdAt: { lte: cutoff } } }),
+    prisma.videoLead.count(),
+    prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(DISTINCT "email") AS n FROM "VideoLead"`,
+    prisma.booking.count({ where: { flaggedForReview: true } }),
+    prisma.paymentWebhookEvent.count({ where: orphanEventWhere }),
+    prisma.emailFailure.count({
+      where: { createdAt: { gt: new Date(now.getTime() - 7 * DAY_MS) } },
+    }),
+  ]);
   const byCurrency = (c: Currency) => confirmed.find((g) => g.currency === c);
   return {
     confirmedCount: confirmed.reduce((n, g) => n + g._count._all, 0),
@@ -52,8 +63,19 @@ export async function getOverview(now = new Date()) {
     uniqueLeadEmails: Number(leadEmails[0]?.n ?? 0),
     flaggedBookings,
     orphanEvents,
+    /** Emails that failed to send in the last 7 days. */
+    emailFailures,
   };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The most recent emails that could not be sent. */
+export const listEmailFailures = (take = 200) =>
+  prisma.emailFailure.findMany({ orderBy: { createdAt: "desc" }, take });
+
+export const getEmailFailuresForBooking = (bookingId: string) =>
+  prisma.emailFailure.findMany({ where: { bookingId }, orderBy: { createdAt: "desc" } });
 
 export interface BookingFilters {
   status?: BookingStatus;

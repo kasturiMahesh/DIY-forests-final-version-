@@ -113,6 +113,18 @@ export default async function AdminOverview() {
             </Link>
           </p>
         </section>
+
+        <section
+          className={`adm-card${o.emailFailures ? " is-alert" : ""}`}
+          aria-labelledby="c-email"
+        >
+          <h3 id="c-email">Emails not sent</h3>
+          <div className="adm-big">{o.emailFailures}</div>
+          <p>In the last 7 days. The customer may need a follow-up by hand.</p>
+          <p>
+            <Link href="/admin/emails">View failed emails</Link>
+          </p>
+        </section>
       </div>
     </>
   );

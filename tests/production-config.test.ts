@@ -35,6 +35,9 @@ describe("production startup guard", () => {
     ["no AUTH_TRUST_HOST", { AUTH_TRUST_HOST: undefined }, /AUTH_TRUST_HOST/],
     ["simulated payments", { PAYMENT_GATEWAY_MODE: "simulated" }, /PAYMENT_GATEWAY_MODE/],
     ["bad proxy hops", { TRUSTED_PROXY_HOPS: "two" }, /TRUSTED_PROXY_HOPS/],
+    ["file email", { EMAIL_TRANSPORT: "file" }, /EMAIL_TRANSPORT/],
+    ["no email transport", { EMAIL_TRANSPORT: undefined }, /EMAIL_TRANSPORT/],
+    ["no sender", { EMAIL_FROM: undefined }, /EMAIL_FROM/],
   ] as const) {
     it(`refuses: ${what}`, () => {
       const problems = productionEnvProblems({ ...good(), ...change });
@@ -51,6 +54,7 @@ describe("production startup guard", () => {
       LOCAL_PRODUCTION_CHECK: "true",
       NEXTAUTH_URL: "http://localhost:3000",
       PAYMENT_GATEWAY_MODE: "simulated",
+      EMAIL_TRANSPORT: "file",
     };
     assert.equal(isLocalProductionCheck(local), true);
     assert.deepEqual(productionEnvProblems(local), []);
@@ -60,6 +64,7 @@ describe("production startup guard", () => {
     const problems = productionEnvProblems(remote);
     assert.ok(problems.some((p) => /LOCAL_PRODUCTION_CHECK/.test(p)));
     assert.ok(problems.some((p) => /PAYMENT_GATEWAY_MODE/.test(p)));
+    assert.ok(problems.some((p) => /EMAIL_TRANSPORT/.test(p)));
   });
 
   it("never puts a secret's value in a message", () => {
