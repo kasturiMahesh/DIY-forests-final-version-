@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useHomePrefix } from "@/lib/use-home-prefix";
+import { CONTACT_PATH, HELP_PATH, REFUND_POLICY_PATH } from "@/lib/support-info";
 import { BrandMark } from "./Icons";
 
 export function Footer() {
@@ -47,22 +49,15 @@ export function Footer() {
         </div>
         <div>
           <h4>Support</h4>
-          {/* TODO: wire real Help / Refund / Contact pages in a later pass (placeholders in the reference). */}
           <ul>
             <li>
-              <a href="#" onClick={(e) => e.preventDefault()}>
-                Help centre
-              </a>
+              <Link href={HELP_PATH}>Help centre</Link>
             </li>
             <li>
-              <a href="#" onClick={(e) => e.preventDefault()}>
-                Refund policy
-              </a>
+              <Link href={REFUND_POLICY_PATH}>Refund policy</Link>
             </li>
             <li>
-              <a href="#" onClick={(e) => e.preventDefault()}>
-                Contact us
-              </a>
+              <Link href={CONTACT_PATH}>Contact us</Link>
             </li>
           </ul>
         </div>
