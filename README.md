@@ -55,6 +55,8 @@ npx tsx scripts/create-admin.ts      # or: npm run admin:create
 ```
 
 It asks for an email, optional name and a password (minimum 12 characters), then creates a user with role `ADMIN`.
+With `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` set, it asks nothing (used in the Docker image,
+see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin)).
 This is the only way to create an admin: no HTTP route or UI can create or promote a user.
 
 ### Customer accounts

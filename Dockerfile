@@ -56,7 +56,9 @@ FROM base AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
   PORT=3000 \
-  HOSTNAME=0.0.0.0
+  HOSTNAME=0.0.0.0 \
+  npm_config_cache=/tmp/.npm \
+  npm_config_update_notifier=false
 # tini reaps zombies and forwards SIGTERM, so ECS stops drain cleanly.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends tini \
@@ -72,6 +74,9 @@ COPY --from=builder --chown=app:app /app/dist-scripts ./scripts
 COPY --from=prisma-cli --chown=app:app /prisma-cli/node_modules ./prisma-cli/node_modules
 # data/ always exists (it holds README.md); GeoLite2-City.mmdb is included only if it was there at build time.
 COPY --from=builder --chown=app:app /app/data ./data
+# The standalone output brings the root package.json, whose scripts need tsx and the source tree. This one's
+# scripts run the bundled files instead, so `npm run admin:create` works in the container.
+COPY --chown=app:app docker/runtime-package.json ./package.json
 
 USER app
 EXPOSE 3000
