@@ -9,6 +9,7 @@ export const BOOKINGS_PATH = "/account/bookings";
 export const ADMIN_PATH = "/admin";
 export const FORGOT_PATH = "/account/forgot-password";
 export const RESET_PATH = "/account/reset-password";
+export const CHANGE_PASSWORD_PATH = "/account/change-password";
 /** Lifetime of a forgot-password link. */
 export const RESET_TOKEN_MINUTES = 30;
 /** Where the webinar booking flow starts: opening it reserves a seat and opens the cart. */

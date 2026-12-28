@@ -12,6 +12,9 @@ import { hashPassword } from "./password";
 import { prisma } from "./prisma";
 
 export const MAX_PASSWORD_LENGTH = 200;
+/** POST /api/account/reset-password attempts per IP per window (change password uses the same limit). */
+export const RESET_PER_IP = 20;
+export const RESET_WINDOW_MS = 15 * 60_000;
 
 /** The one response for every forgot-password request, whether or not the email has an account. */
 export const FORGOT_MESSAGE = `If an account exists for that email, we've sent a link to reset your password. It expires in ${RESET_TOKEN_MINUTES} minutes.`;

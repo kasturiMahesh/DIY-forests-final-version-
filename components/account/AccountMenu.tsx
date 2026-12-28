@@ -4,7 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
-import { ADMIN_PATH, BOOKINGS_PATH, SIGN_IN_PATH, signInUrl } from "@/lib/auth-routes";
+import {
+  ADMIN_PATH,
+  BOOKINGS_PATH,
+  CHANGE_PASSWORD_PATH,
+  SIGN_IN_PATH,
+  signInUrl,
+} from "@/lib/auth-routes";
 
 function useSignInHref() {
   const pathname = usePathname();
@@ -101,6 +107,9 @@ export function AccountMenu() {
               My bookings
             </Link>
           )}
+          <Link href={CHANGE_PASSWORD_PATH} onClick={() => setOpen(false)}>
+            Change password
+          </Link>
           <button type="button" onClick={() => signOut({ callbackUrl: "/" })}>
             Sign out
           </button>
@@ -134,6 +143,9 @@ export function MobileAccountLinks({ onNavigate }: { onNavigate: () => void }) {
           My bookings
         </Link>
       )}
+      <Link href={CHANGE_PASSWORD_PATH} onClick={onNavigate}>
+        Change password
+      </Link>
       <button
         type="button"
         className="acct-mobile-out"

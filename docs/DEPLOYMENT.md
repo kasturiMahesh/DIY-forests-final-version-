@@ -395,8 +395,9 @@ starts, so deploy the service first.
 
 4. **Change the password right away.** ECS keeps the task's overrides, including `ADMIN_PASSWORD`, in the
    task details for a while after the task stops, and anyone allowed to call `ecs:DescribeTasks` can see
-   them. Sign out, use **Forgot password** on the sign-in page with the admin email, and set a new password.
-   The one-time password then stops working.
+   them. Sign in with the one-time password, open **Change password** (in the admin portal's sidebar, or the
+   account menu), and set a new one. The one-time password then stops working, and every other session is
+   signed out. (**Forgot password** on the sign-in page works too.)
 
 The `command` override only replaces the container's `CMD`, so `tini` still runs as PID 1. The task skips
 the web server's startup checks and migrations; it only connects to the database and adds or updates one user.

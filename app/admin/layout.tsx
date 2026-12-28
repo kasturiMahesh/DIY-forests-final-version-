@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { lookupAdmin } from "@/lib/admin";
 import { countNewSupportRequests } from "@/lib/admin-queries";
 import { signOut } from "@/lib/auth";
+import { CHANGE_PASSWORD_PATH } from "@/lib/auth-routes";
 import "./admin.css";
 
 export const metadata: Metadata = {
@@ -41,6 +43,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminNav newSupport={newSupport} />
         <div className="adm-who">
           <span title={admin.email}>{admin.name || admin.email}</span>
+          <Link href={CHANGE_PASSWORD_PATH}>Change password</Link>
           <form action={logout}>
             <button type="submit">Sign out</button>
           </form>

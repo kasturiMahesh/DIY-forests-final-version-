@@ -71,6 +71,10 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
   The answer is the same whether or not the email has an account. Only a SHA-256 of the token is stored. Changing the
   password sets `User.passwordChangedAt`, which signs out every session that signed in before it. The link uses
   `NEXTAUTH_URL`.
+- Change password: `/account/change-password` (account menu, and the admin portal's sidebar) needs the current password,
+  follows the same rules as a reset, and is rate-limited like a reset (20 attempts per IP per 15 minutes) plus 10 per
+  account. It also sets `passwordChangedAt`, so other devices are signed out; the page signs this device back in with
+  the new password. Handled by `POST /api/account/change-password` (`lib/password-change.ts`).
 - Reserving a seat, opening checkout and submitting checkout each re-check the session and send signed-out visitors to
   sign-in.
 
