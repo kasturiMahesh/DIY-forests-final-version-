@@ -19,6 +19,8 @@ interface RazorpayCheckoutOptions {
     razorpay_order_id: string;
     razorpay_signature: string;
   }) => void;
+  /** Seconds until Razorpay closes the popup by itself. */
+  timeout?: number;
   modal?: { ondismiss?: () => void };
 }
 interface RazorpayInstance {
@@ -47,7 +49,7 @@ function loadCheckoutJs(): Promise<boolean> {
   });
 }
 
-type Phase = "ready" | "opening" | "confirming" | "failed" | "review" | "slow" | "error";
+type Phase = "ready" | "opening" | "confirming" | "review" | "slow" | "error" | "expired";
 
 /**
  * Real Razorpay Checkout (Test Mode). Opens Razorpay's popup for the server-created order. The booking is
@@ -72,8 +74,16 @@ export function RazorpayPayment({
   const [phase, setPhase] = useState<Phase>("ready");
   const [message, setMessage] = useState("");
   const stop = useRef(false);
+  const deadline = useRef(0);
 
-  useEffect(() => () => void (stop.current = true), []);
+  useEffect(() => {
+    deadline.current = performance.now() + payment.holdSecondsLeft * 1000;
+  }, [payment]);
+
+  useEffect(() => {
+    stop.current = false; // React dev mode mounts twice; without this reset, polling never runs under `npm run dev`
+    return () => void (stop.current = true);
+  }, []);
 
   const poll = useCallback(async () => {
     const started = Date.now();
@@ -84,10 +94,8 @@ export function RazorpayPayment({
           const d = (await res.json()) as { status: string; underReview?: boolean };
           if (d.status === "CONFIRMED") return onConfirmed();
           if (d.underReview) return setPhase("review");
-          if (d.status === "FAILED") {
-            setMessage("The payment failed. No money was taken.");
-            return setPhase("failed");
-          }
+          // FAILED is not an answer here: we only poll after a SUCCESSFUL attempt, so it is left over from an
+          // earlier decline on the same order and the capture webhook is still on its way.
         }
       } catch {
         // keep polling
@@ -108,6 +116,9 @@ export function RazorpayPayment({
       setMessage("We couldn't load the payment window. Check your connection and try again.");
       return setPhase("error");
     }
+    // Never take money for a seat we no longer hold.
+    const secondsLeft = Math.floor((deadline.current - performance.now()) / 1000);
+    if (secondsLeft <= 0) return setPhase("expired");
     const rzp = new window.Razorpay({
       key: payment.keyId,
       order_id: payment.orderId, // the server-created order: amount and currency are fixed by it
@@ -117,8 +128,10 @@ export function RazorpayPayment({
       description: booking.session.title,
       prefill: { name, email, contact: `${booking.countryCode}${booking.phone}` },
       theme: { color: "#493631" },
+      timeout: secondsLeft,
       // Success in the popup is NOT confirmation: wait for the webhook to confirm on the server.
       handler: () => {
+        setMessage(""); // clear any earlier decline
         setPhase("confirming");
         void poll();
       },
@@ -167,9 +180,10 @@ export function RazorpayPayment({
           will confirm shortly and appear under My bookings; you don&apos;t need to pay again.
         </p>
       )}
-      {phase === "failed" ? (
+      {phase === "expired" && <p role="status">Your seat hold has ended. Start again to book.</p>}
+      {phase === "expired" ? (
         <button className="btn btn-primary btn-block" onClick={onRetry} data-autofocus>
-          Try again
+          Start again
         </button>
       ) : (
         phase !== "confirming" &&

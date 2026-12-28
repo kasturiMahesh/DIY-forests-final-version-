@@ -12,7 +12,8 @@ const ITEMS = [
   { href: "/admin/support", label: "Help & Support" },
 ];
 
-export function AdminNav() {
+/** `newSupport`: count of NEW support requests, shown next to Help & Support (from the layout, per request). */
+export function AdminNav({ newSupport = 0 }: { newSupport?: number }) {
   const path = usePathname() ?? "";
   return (
     <nav className="adm-nav" aria-label="Admin">
@@ -26,6 +27,11 @@ export function AdminNav() {
             className={active ? "is-active" : undefined}
           >
             {i.label}
+            {i.href === "/admin/support" && newSupport > 0 && (
+              <span className="adm-nav-count" aria-label={`${newSupport} new`}>
+                {newSupport}
+              </span>
+            )}
           </Link>
         );
       })}

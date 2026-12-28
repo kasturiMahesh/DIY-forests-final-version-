@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdminAction } from "@/lib/admin";
 import { heldSeatsWhere } from "@/lib/booking-service";
+import { cancelSessionWithRefunds, retryRefund } from "@/lib/cancellation";
 import { prisma } from "@/lib/prisma";
 
 const back = (path: string, kind: "notice" | "error", msg: string): never =>
@@ -35,6 +36,37 @@ export async function markEventReviewed(formData: FormData) {
   });
   revalidatePath("/admin", "layout");
   redirect("/admin/bookings#orphans");
+}
+
+// ---------- Refunds ----------
+
+export async function retryBookingRefund(formData: FormData) {
+  await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  const path = `/admin/bookings/${encodeURIComponent(id)}`;
+  const r = await retryRefund(id);
+  revalidatePath("/admin", "layout");
+  const messages: Record<typeof r, ["notice" | "error", string]> = {
+    sent: ["notice", "A new refund was sent to Razorpay. Its outcome arrives by webhook."],
+    failed: ["error", "Razorpay refused the new refund. See the flag reason for details."],
+    unknown: [
+      "error",
+      "The new refund call did not finish, so it may or may not exist. Check again in 10 minutes.",
+    ],
+    skipped: ["error", "Nothing was sent."],
+    still_pending: [
+      "notice",
+      "The current refund is still pending at Razorpay, so it was not retried. Wait for its outcome.",
+    ],
+    already_processed: ["notice", "The refund has already been processed. Nothing to retry."],
+    could_not_check: [
+      "error",
+      "Could not confirm the refund's state with Razorpay, so it was not retried. Try again later or check the Razorpay dashboard.",
+    ],
+    not_retryable: ["error", "Nothing is left to refund on this booking."],
+  };
+  const [kind, text] = messages[r];
+  back(path, kind, text);
 }
 
 // ---------- Webinar sessions ----------
@@ -143,7 +175,44 @@ export async function setSessionStatus(formData: FormData) {
     SESSIONS,
     "notice",
     to === "CANCELLED"
-      ? "Session cancelled. Existing bookings were NOT changed and nobody was refunded or notified: handle that manually."
+      ? 'Session cancelled WITHOUT refunds. Existing bookings were not changed and nobody was notified. Use "Cancel and refund everyone" to refund them.'
       : "Session closed to new bookings. Existing bookings were not changed.",
   );
+}
+
+export async function cancelSessionAndRefundAll(formData: FormData) {
+  await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  if (formData.get("confirm") !== "yes") {
+    back(SESSIONS, "error", "Tick the confirmation box to cancel the session and refund everyone.");
+  }
+  const r = await cancelSessionWithRefunds(id);
+  revalidatePath("/admin", "layout");
+  if (!r.ok) return back(SESSIONS, "error", r.message);
+  const { cancelled, refunded, failed } = r.summary;
+  back(
+    SESSIONS,
+    failed ? "error" : "notice",
+    `Session cancelled. ${cancelled} confirmed booking(s) cancelled at 100% and emailed: ${refunded} refund(s) sent, ${failed} failed${failed ? " (see Webinar Bookings, filter Refund failed)" : ""}.`,
+  );
+}
+
+// ---------- Support inbox ----------
+
+export async function setSupportRequestStatus(formData: FormData) {
+  const admin = await requireAdminAction();
+  const id = String(formData.get("id") ?? "");
+  const to = String(formData.get("to") ?? "");
+  const path = `/admin/support/${encodeURIComponent(id)}`;
+  if (to !== "IN_PROGRESS" && to !== "RESOLVED") back(path, "error", "Invalid status.");
+  const r = await prisma.supportRequest.updateMany({
+    where: { id },
+    data:
+      to === "RESOLVED"
+        ? { status: "RESOLVED", resolvedAt: new Date(), resolvedByUserId: admin.id }
+        : { status: "IN_PROGRESS", resolvedAt: null, resolvedByUserId: null },
+  });
+  revalidatePath("/admin", "layout");
+  if (!r.count) back("/admin/support", "error", "Support request not found.");
+  back(path, "notice", to === "RESOLVED" ? "Marked as resolved." : "Marked as in progress.");
 }

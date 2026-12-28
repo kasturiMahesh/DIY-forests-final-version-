@@ -1,0 +1,17 @@
+// Imported FIRST by tests/helpers.ts (before anything that loads lib/prisma.ts): points DATABASE_URL at the _test
+// database, so the tests can never write to the development database.
+import path from "node:path";
+
+function testDatabaseUrl(devUrl: string) {
+  const u = new URL(devUrl);
+  const db = u.pathname.replace(/^\//, "");
+  u.pathname = `/${db.endsWith("_test") ? db : `${db}_test`}`;
+  return u.toString();
+}
+const url = process.env.TEST_DATABASE_URL ?? testDatabaseUrl(process.env.DATABASE_URL ?? "");
+if (!/_test$/.test(new URL(url).pathname)) throw new Error("Tests must use a *_test database");
+process.env.DATABASE_URL = url;
+process.env.PAYMENT_GATEWAY_MODE = "simulated";
+process.env.NEXTAUTH_URL = "http://localhost:3000";
+export const OUTBOX = path.join(process.cwd(), "tmp", `test-emails-${process.pid}`);
+process.env.EMAIL_OUTBOX_DIR = OUTBOX;

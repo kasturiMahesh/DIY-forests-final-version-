@@ -1,4 +1,5 @@
 // Phase A: User. Phase B2: webinar sessions, bookings, payment-webhook idempotency. Phase B3: video leads + watch events.
+// Support pass: booking cancellations and refunds, support requests, password reset tokens.
 // Money is stored as integer paise (INR x 100) everywhere, matching the payment gateway's units.
 
 generator client {
@@ -16,17 +17,23 @@ enum Role {
 }
 
 model User {
-  id               String                @id @default(cuid())
-  email            String                @unique
-  passwordHash     String
-  name             String?
-  role             Role                  @default(CUSTOMER)
-  bookings         Booking[]
+  id                String                @id @default(cuid())
+  email             String                @unique
+  passwordHash      String
+  name              String?
+  role              Role                  @default(CUSTOMER)
+  bookings          Booking[]
   /// Admin audit trail: flagged items this user marked as reviewed.
-  reviewedBookings Booking[]             @relation("BookingReviewer")
-  reviewedEvents   PaymentWebhookEvent[] @relation("EventReviewer")
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
+  reviewedBookings  Booking[]             @relation("BookingReviewer")
+  reviewedEvents    PaymentWebhookEvent[] @relation("EventReviewer")
+  /// Contact-form requests sent while signed in, and the ones this admin resolved.
+  supportRequests   SupportRequest[]      @relation("SupportRequester")
+  resolvedSupport   SupportRequest[]      @relation("SupportResolver")
+  resetTokens       PasswordResetToken[]
+  /// Set whenever the password changes. Sessions signed in before this moment are rejected (lib/auth.ts).
+  passwordChangedAt DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
 }
 
 enum SessionStatus {
@@ -63,6 +70,14 @@ enum BookingStatus {
   EXPIRED
 }
 
+/// Where a cancellation's refund stands. NOT_APPLICABLE: the refund amount was 0.
+enum RefundStatus {
+  NOT_APPLICABLE
+  PENDING
+  PROCESSED
+  FAILED
+}
+
 model Booking {
   id               String         @id @default(cuid())
   user             User           @relation(fields: [userId], references: [id])
@@ -92,12 +107,45 @@ model Booking {
   reviewedBy        User?         @relation("BookingReviewer", fields: [reviewedByUserId], references: [id])
   reviewedByUserId  String?
 
+  /// Cancellation (by the customer, or by an admin cancelling the whole session). NOT part of the immutable
+  /// price snapshot. refundAmountMinor is in the booking's currency, 0..totalAmountMinor (DB CHECK).
+  cancelledAt       DateTime?
+  cancelReason      String?
+  /// 0, 50 or 100 (DB CHECK), from lib/refund-policy.ts at the moment of cancellation.
+  refundPercent     Int?
+  refundAmountMinor Int?
+  /// Summary of the CURRENT (latest) refund attempt; the attempts themselves are in BookingRefund.
+  refundStatus      RefundStatus?
+  refunds           BookingRefund[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Capacity counting filters by session + status + createdAt.
   @@index([webinarSessionId, status, createdAt])
   @@index([userId])
+}
+
+/// One refund attempt for a cancelled booking. Every attempt is kept: a retry makes a NEW row, never reuses one.
+/// The row id is sent to the gateway as the refund receipt, and webhooks are matched to the exact attempt (by
+/// razorpayRefundId, or by receipt before the id is known), so a late event for an old attempt cannot touch a newer
+/// one. Invariant, checked under the booking row lock whenever an attempt is created: the sum of PENDING +
+/// PROCESSED attempts never exceeds Booking.refundAmountMinor.
+model BookingRefund {
+  id               String       @id @default(cuid())
+  booking          Booking      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  bookingId        String
+  /// The gateway's refund id (rfnd_...); null until the gateway has answered.
+  razorpayRefundId String?      @unique
+  /// Minor units of the booking's currency (> 0, DB CHECK).
+  amountMinor      Int
+  /// PENDING, PROCESSED or FAILED only (DB CHECK). Only ever moves out of PENDING.
+  status           RefundStatus @default(PENDING)
+  failureReason    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([bookingId, createdAt])
 }
 
 model PaymentWebhookEvent {
@@ -161,4 +209,71 @@ model VideoViewEvent {
   @@index([videoId])
   @@index([createdAt])
   @@index([videoId, eventType])
+}
+
+enum SupportTopic {
+  BOOKING
+  PAYMENT_REFUND
+  VIDEOS
+  ACCOUNT
+  OTHER
+}
+
+enum SupportStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+/// A message from the public contact form. Shown in the admin support inbox.
+model SupportRequest {
+  id               String        @id @default(cuid())
+  name             String
+  /// Trimmed and lowercased.
+  email            String
+  /// Digits only (optional).
+  phone            String?
+  topic            SupportTopic
+  message          String
+  status           SupportStatus @default(NEW)
+  /// Set when the sender was signed in.
+  user             User?         @relation("SupportRequester", fields: [userId], references: [id])
+  userId           String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  resolvedAt       DateTime?
+  resolvedBy       User?         @relation("SupportResolver", fields: [resolvedByUserId], references: [id])
+  resolvedByUserId String?
+
+  @@index([status, createdAt])
+  @@index([topic])
+}
+
+/// A "forgot password" link. Only the SHA-256 hash of the token is stored; the raw token exists only in the email.
+/// Single use (usedAt), 30-minute lifetime, and a new request deletes the user's earlier unused tokens.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  /// Hex SHA-256 of the raw token.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  requestIp String?
+
+  @@index([userId])
+}
+
+/// Fixed-window rate-limit counters (lib/rate-limit.ts), stored here so every server shares them and they survive a
+/// restart. One row per key per window; each hit is one atomic INSERT ... ON CONFLICT DO UPDATE ... RETURNING.
+/// Expired rows are deleted now and then by the limiter itself.
+model RateLimitCounter {
+  key         String
+  windowStart DateTime
+  count       Int
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
 }

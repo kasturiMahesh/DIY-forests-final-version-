@@ -1,8 +1,8 @@
 // Payment gateway abstraction. PAYMENT_GATEWAY_MODE selects the implementation:
 //   simulated (default): no network, no keys. Orders are `sim_<id>`; the dev-only "Simulated Payment" screen
 //                        drives the SAME webhook-processing function the real webhook route uses.
-//   razorpay:            real HMAC webhook verification. Order creation is not wired up in this phase (no SDK,
-//                        no keys) and Live Mode keys are refused outright.
+//   razorpay:            Razorpay Test Mode over its REST API (orders, refunds) with real HMAC webhook
+//                        verification. Live Mode keys are refused outright.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Currency } from "./pricing";
 
@@ -12,10 +12,11 @@ export type GatewayMode = "simulated" | "razorpay";
 export interface RazorpayWebhookPayload {
   entity: "event";
   account_id?: string;
-  event: string; // "payment.captured" | "payment.failed" | ...
+  event: string; // "payment.captured" | "payment.failed" | "refund.processed" | "refund.failed" | ...
   contains?: string[];
   payload: {
-    payment: {
+    /** Present on payment.* events (and alongside the refund on refund.* events). */
+    payment?: {
       entity: {
         id: string;
         entity?: "payment";
@@ -29,8 +30,39 @@ export interface RazorpayWebhookPayload {
         error_description?: string;
       };
     };
+    /** Present on refund.* events. */
+    refund?: {
+      entity: {
+        id: string;
+        entity?: "refund";
+        payment_id: string;
+        /** Minor units (paise / cents). */
+        amount: number;
+        currency: string;
+        status: string;
+        /** Our refund attempt id (BookingRefund.id), sent as the refund receipt. */
+        receipt?: string | null;
+      };
+    };
   };
   created_at?: number;
+}
+
+export interface GatewayRefund {
+  id: string;
+  /** The gateway's refund status at creation ("pending" / "processed"); the webhook is the source of truth. */
+  status: string;
+}
+
+/** A refund as the gateway reports it right now (GET /v1/refunds/{id}, or the payment's refund list). */
+export interface GatewayRefundInfo {
+  id: string;
+  paymentId: string;
+  amountMinor: number;
+  currency: string;
+  /** Razorpay: "pending" | "processed" | "failed". */
+  status: string;
+  receipt: string | null;
 }
 
 export interface GatewayOrder {
@@ -48,6 +80,8 @@ export class GatewayError extends Error {
     readonly code: GatewayErrorCode,
     message: string,
     readonly detail?: string,
+    /** The gateway's HTTP status, when it answered at all. */
+    readonly httpStatus?: number,
   ) {
     super(message);
     this.name = "GatewayError";
@@ -59,6 +93,15 @@ export interface PaymentGateway {
   /** The PUBLIC key id the browser needs to open Razorpay Checkout (never the secret). */
   readonly publicKeyId?: string;
   createOrder(amountMinor: number, currency: Currency, receiptId: string): Promise<GatewayOrder>;
+  /**
+   * Refunds `amountMinor` of a captured payment. `receipt` is the refund attempt id. Idempotent per receipt: if a
+   * refund with this receipt already exists for the payment, that refund is returned and no new one is made.
+   */
+  refund(paymentId: string, amountMinor: number, receipt: string): Promise<GatewayRefund>;
+  /** The refund's current state at the gateway (Razorpay: GET /v1/refunds/{id}). */
+  fetchRefund(refundId: string): Promise<GatewayRefundInfo>;
+  /** The payment's refund made with this receipt, or null if the gateway has none. */
+  findRefundByReceipt(paymentId: string, receipt: string): Promise<GatewayRefundInfo | null>;
   /** `signature` is the X-Razorpay-Signature header; `rawBody` is the exact request body text. */
   verifyWebhookSignature(rawBody: string, signature: string | null): boolean;
 }
@@ -95,10 +138,43 @@ function newId(): string {
   return `c${Date.now().toString(36)}${randomBytes(9).toString("hex")}`;
 }
 
+/** Simulated refunds made by this process (they are processed at once, through a simulated refund.processed). */
+const simulatedRefunds = new Map<string, GatewayRefundInfo>();
+
 class SimulatedGateway implements PaymentGateway {
   readonly mode = "simulated" as const;
   async createOrder(amountMinor: number, currency: Currency, receiptId: string) {
     return { id: `sim_${newId()}`, amountMinor, currency, receipt: receiptId };
+  }
+  /** One refund per attempt: the id is derived from the receipt, so a repeat call returns the same refund. */
+  async refund(paymentId: string, amountMinor: number, receipt: string): Promise<GatewayRefund> {
+    if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
+      throw new GatewayError("rejected", "Invalid refund amount.");
+    }
+    const id = `rfnd_sim_${receipt}`;
+    if (!simulatedRefunds.has(id)) {
+      // The currency is not known here; the simulated refund event carries the booking's own.
+      simulatedRefunds.set(id, {
+        id,
+        paymentId,
+        amountMinor,
+        currency: "",
+        status: "processed",
+        receipt,
+      });
+    }
+    return { id, status: "pending" };
+  }
+  async fetchRefund(refundId: string): Promise<GatewayRefundInfo> {
+    const r = simulatedRefunds.get(refundId);
+    if (!r) throw new GatewayError("rejected", "Unknown refund.", undefined, 404);
+    return r;
+  }
+  async findRefundByReceipt(paymentId: string, receipt: string) {
+    for (const r of simulatedRefunds.values()) {
+      if (r.paymentId === paymentId && r.receipt === receipt) return r;
+    }
+    return null;
   }
   verifyWebhookSignature(): boolean {
     return true; // simulated events are produced in-process; there is no external sender to authenticate
@@ -141,24 +217,26 @@ class RazorpayGateway implements PaymentGateway {
     return { keyId, keySecret };
   }
 
-  async createOrder(
-    amountMinor: number,
-    currency: Currency,
-    receiptId: string,
-  ): Promise<GatewayOrder> {
+  /**
+   * One authenticated Razorpay REST call with the shared timeout and error mapping. `what` names the operation in
+   * the customer-safe message ("create this order", "make this refund").
+   */
+  private async request(
+    method: "GET" | "POST",
+    apiPath: string,
+    what: string,
+    body?: unknown,
+  ): Promise<Record<string, unknown>> {
     const { keyId, keySecret } = this.credentials();
-    if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
-      throw new GatewayError("rejected", "Invalid payment amount.");
-    }
     let res: Response;
     try {
-      res = await fetch(`${razorpayApiBase()}/v1/orders`, {
-        method: "POST",
+      res = await fetch(`${razorpayApiBase()}${apiPath}`, {
+        method,
         headers: {
           Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
-          "Content-Type": "application/json",
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
-        body: JSON.stringify({ amount: amountMinor, currency, receipt: receiptId }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(10_000),
       });
     } catch (err) {
@@ -168,39 +246,114 @@ class RazorpayGateway implements PaymentGateway {
         err instanceof Error ? err.message : String(err),
       );
     }
-    const data = (await res.json().catch(() => null)) as {
-      id?: unknown;
-      amount?: unknown;
-      currency?: unknown;
-      error?: { description?: string; code?: string };
-    } | null;
+    const data = (await res.json().catch(() => null)) as
+      (Record<string, unknown> & { error?: { description?: string; code?: string } }) | null;
     if (res.status === 401 || res.status === 403) {
       throw new GatewayError(
         "auth",
         "The payment provider rejected our credentials. Please contact support.",
         data?.error?.description,
+        res.status,
       );
     }
     if (!res.ok) {
-      // e.g. 400 BAD_REQUEST_ERROR: invalid amount/currency, or "International payments" not enabled for USD.
+      // e.g. 400 BAD_REQUEST_ERROR: invalid amount/currency, "International payments" not enabled for USD,
+      // or a refund larger than what is left on the payment.
       throw new GatewayError(
         "rejected",
-        "The payment provider could not create this order.",
+        `The payment provider could not ${what}.`,
         data?.error?.description ?? `HTTP ${res.status}`,
+        res.status,
       );
     }
-    if (
-      !data ||
-      typeof data.id !== "string" ||
-      data.amount !== amountMinor ||
-      data.currency !== currency
-    ) {
+    if (!data || typeof data !== "object") {
+      throw new GatewayError(
+        "bad_response",
+        "The payment provider returned an unexpected response.",
+      );
+    }
+    return data;
+  }
+
+  async createOrder(
+    amountMinor: number,
+    currency: Currency,
+    receiptId: string,
+  ): Promise<GatewayOrder> {
+    if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
+      throw new GatewayError("rejected", "Invalid payment amount.");
+    }
+    const data = await this.request("POST", "/v1/orders", "create this order", {
+      amount: amountMinor,
+      currency,
+      receipt: receiptId,
+    });
+    if (typeof data.id !== "string" || data.amount !== amountMinor || data.currency !== currency) {
       throw new GatewayError(
         "bad_response",
         "The payment provider returned an unexpected response.",
       );
     }
     return { id: data.id, amountMinor, currency, receipt: receiptId };
+  }
+
+  async refund(paymentId: string, amountMinor: number, receipt: string): Promise<GatewayRefund> {
+    if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
+      throw new GatewayError("rejected", "Invalid refund amount.");
+    }
+    if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      throw new GatewayError("rejected", "Invalid payment id for a refund.");
+    }
+    const base = `/v1/payments/${encodeURIComponent(paymentId)}`;
+    // Idempotency: Razorpay has no idempotency key for refunds, so look for one already made for this attempt
+    // (receipt) before making a new one.
+    const mine = await this.findRefundByReceipt(paymentId, receipt);
+    if (mine && mine.status !== "failed") return { id: mine.id, status: mine.status };
+    const data = await this.request("POST", `${base}/refund`, "make this refund", {
+      amount: amountMinor,
+      receipt,
+    });
+    if (typeof data.id !== "string" || data.amount !== amountMinor) {
+      throw new GatewayError(
+        "bad_response",
+        "The payment provider returned an unexpected response.",
+      );
+    }
+    return { id: data.id, status: String(data.status ?? "pending") };
+  }
+
+  async fetchRefund(refundId: string): Promise<GatewayRefundInfo> {
+    if (!/^rfnd_[A-Za-z0-9]+$/.test(refundId)) {
+      throw new GatewayError("rejected", "Invalid refund id.");
+    }
+    const data = await this.request(
+      "GET",
+      `/v1/refunds/${encodeURIComponent(refundId)}`,
+      "look up this refund",
+    );
+    const info = toRefundInfo(data);
+    if (!info || info.id !== refundId) {
+      throw new GatewayError(
+        "bad_response",
+        "The payment provider returned an unexpected response.",
+      );
+    }
+    return info;
+  }
+
+  async findRefundByReceipt(paymentId: string, receipt: string) {
+    if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      throw new GatewayError("rejected", "Invalid payment id for a refund.");
+    }
+    const data = await this.request(
+      "GET",
+      `/v1/payments/${encodeURIComponent(paymentId)}/refunds?count=100`,
+      "look up refunds",
+    );
+    const items = Array.isArray(data.items) ? (data.items as Record<string, unknown>[]) : [];
+    const found = items.map(toRefundInfo).filter((r) => r?.receipt === receipt);
+    // A receipt is used for one refund only; prefer a live one if the gateway ever shows more.
+    return found.find((r) => r && r.status !== "failed") ?? found[0] ?? null;
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
@@ -211,6 +364,26 @@ class RazorpayGateway implements PaymentGateway {
     const b = Buffer.from(signature.trim(), "utf8");
     return a.length === b.length && timingSafeEqual(a, b);
   }
+}
+
+function toRefundInfo(r: Record<string, unknown>): GatewayRefundInfo | null {
+  if (
+    typeof r.id !== "string" ||
+    typeof r.payment_id !== "string" ||
+    typeof r.amount !== "number" ||
+    typeof r.currency !== "string" ||
+    typeof r.status !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: r.id,
+    paymentId: r.payment_id,
+    amountMinor: r.amount,
+    currency: r.currency,
+    status: r.status,
+    receipt: typeof r.receipt === "string" ? r.receipt : null,
+  };
 }
 
 export function getPaymentGateway(): PaymentGateway {
@@ -250,4 +423,58 @@ export function buildSimulatedWebhookPayload(
       created_at: Math.floor(Date.now() / 1000),
     },
   };
+}
+
+/**
+ * Builds a refund event in the real Razorpay webhook shape, so the ONE processor records it. Used for simulated
+ * refunds, and for a refund state fetched from the gateway right before a retry (event id derived from the refund
+ * id and status, so the same fetched state is applied only once).
+ */
+export function buildRefundEventPayload(
+  outcome: "processed" | "failed",
+  r: {
+    refundId: string;
+    paymentId: string;
+    amountMinor: number;
+    currency: string;
+    receipt: string | null;
+  },
+  eventId: string,
+): { eventId: string; payload: RazorpayWebhookPayload } {
+  return {
+    eventId,
+    payload: {
+      entity: "event",
+      event: outcome === "processed" ? "refund.processed" : "refund.failed",
+      contains: ["refund"],
+      payload: {
+        refund: {
+          entity: {
+            id: r.refundId,
+            entity: "refund",
+            payment_id: r.paymentId,
+            amount: r.amountMinor,
+            currency: r.currency,
+            status: outcome,
+            receipt: r.receipt,
+          },
+        },
+      },
+      created_at: Math.floor(Date.now() / 1000),
+    },
+  };
+}
+
+/** Builds a refund event in the real Razorpay webhook shape. Used ONLY in simulated mode. */
+export function buildSimulatedRefundPayload(
+  outcome: "processed" | "failed",
+  r: {
+    refundId: string;
+    paymentId: string;
+    amountMinor: number;
+    currency: Currency;
+    receipt: string;
+  },
+): { eventId: string; payload: RazorpayWebhookPayload } {
+  return buildRefundEventPayload(outcome, r, `evt_sim_${newId()}`);
 }

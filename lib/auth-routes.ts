@@ -7,6 +7,10 @@ export const SIGN_IN_PATH = "/account/sign-in";
 export const SIGN_UP_PATH = "/account/sign-up";
 export const BOOKINGS_PATH = "/account/bookings";
 export const ADMIN_PATH = "/admin";
+export const FORGOT_PATH = "/account/forgot-password";
+export const RESET_PATH = "/account/reset-password";
+/** Lifetime of a forgot-password link. */
+export const RESET_TOKEN_MINUTES = 30;
 /** Where the webinar booking flow starts: opening it reserves a seat and opens the cart. */
 export const WEBINAR_RESERVE_PATH = "/?reserve=webinar#webinar";
 
@@ -27,4 +31,10 @@ export function signInUrl(redirectTo?: string) {
 }
 export function signUpUrl(redirectTo?: string) {
   return redirectTo ? `${SIGN_UP_PATH}?redirect=${encodeURIComponent(redirectTo)}` : SIGN_UP_PATH;
+}
+
+export function forgotUrl(redirectTo?: string) {
+  return redirectTo && redirectTo !== "/"
+    ? `${FORGOT_PATH}?redirect=${encodeURIComponent(redirectTo)}`
+    : FORGOT_PATH;
 }

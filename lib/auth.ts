@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import type { Role } from "@prisma/client";
 import { hashPassword, verifyPassword } from "./password";
 import { prisma } from "./prisma";
+import { isSessionStillValid } from "./session-check";
 
 // Auth.js v5 reads AUTH_URL / AUTH_SECRET. This project's env names are NEXTAUTH_URL / NEXTAUTH_SECRET,
 // so map them across (an explicit AUTH_* value, if someone sets one, wins).
@@ -21,6 +22,8 @@ declare module "@auth/core/jwt" {
   interface JWT {
     id?: string;
     role?: Role;
+    /** When this sign-in happened (ms). A password change after it invalidates the token. */
+    signedInAt?: number;
   }
 }
 
@@ -60,13 +63,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    // `user` is only present at sign-in; copy id + role into the token once.
-    jwt({ token, user }) {
+    // `user` is only present at sign-in; copy id + role into the token once and stamp the sign-in time.
+    // On every later request the token is checked against User.passwordChangedAt: a password change (forgot
+    // password) signs out every session that signed in before it. Returning null clears the session cookie.
+    // (The admin role is still re-checked from the database separately, in lib/admin.ts.)
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.signedInAt = Date.now();
+        return token;
       }
-      return token;
+      if (!token.id) return token;
+      return (await isSessionStillValid(token.id, token.signedInAt)) ? token : null;
     },
     session({ session, token }) {
       if (token.id) session.user.id = token.id;

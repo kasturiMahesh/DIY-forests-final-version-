@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { BookingStatus } from "@prisma/client";
 import { markEventReviewed } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/admin";
-import { fmtDateTime, fmtMoney, holdExpired, STATUS_LABEL } from "@/lib/admin-format";
+import { fmtDateTime, fmtMoney, holdExpired, REFUND_LABEL, STATUS_LABEL } from "@/lib/admin-format";
 import {
   listBookings,
   listOrphanEvents,
@@ -11,18 +11,26 @@ import {
 } from "@/lib/admin-queries";
 
 const STATUSES = Object.keys(STATUS_LABEL) as BookingStatus[];
-type SP = { status?: string; session?: string; flagged?: string; page?: string };
+type SP = {
+  status?: string;
+  session?: string;
+  flagged?: string;
+  refund?: string;
+  page?: string;
+};
 
 export default async function AdminBookings({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdminPage("/admin/bookings");
   const sp = await searchParams;
   const status = STATUSES.find((s) => s === sp.status);
   const flaggedOnly = sp.flagged === "1";
+  const refundFailedOnly = sp.refund === "failed";
   const [data, sessions, orphans, reviewedOrphans] = await Promise.all([
     listBookings({
       status,
       sessionId: sp.session || undefined,
       flaggedOnly,
+      refundFailedOnly,
       page: Number(sp.page) || 1,
     }),
     listSessionOptions(),
@@ -34,6 +42,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
     if (status) p.set("status", status);
     if (sp.session) p.set("session", sp.session);
     if (flaggedOnly) p.set("flagged", "1");
+    if (refundFailedOnly) p.set("refund", "failed");
     p.set("page", String(page));
     return `/admin/bookings?${p}`;
   };
@@ -72,6 +81,10 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
           <input type="checkbox" name="flagged" value="1" defaultChecked={flaggedOnly} /> Flagged
           only
         </label>
+        <label style={{ gridAutoFlow: "column", alignItems: "center" }}>
+          <input type="checkbox" name="refund" value="failed" defaultChecked={refundFailedOnly} />{" "}
+          Refund failed
+        </label>
         <button className="adm-btn" type="submit">
           Apply
         </button>
@@ -93,6 +106,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
                 <th className="num">Amount</th>
                 <th>Phone · location</th>
                 <th>Created</th>
+                <th>Cancellation</th>
                 <th>Flag</th>
               </tr>
             </thead>
@@ -126,6 +140,26 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
                     <small>{b.location}</small>
                   </td>
                   <td>{fmtDateTime(b.createdAt)}</td>
+                  <td>
+                    {b.cancelledAt ? (
+                      <>
+                        {fmtDateTime(b.cancelledAt)}
+                        <br />
+                        <small>
+                          {b.refundPercent ?? 0}% · {fmtMoney(b.currency, b.refundAmountMinor ?? 0)}
+                        </small>{" "}
+                        {b.refundStatus && (
+                          <span
+                            className={`adm-badge ${b.refundStatus === "PROCESSED" ? "ok" : b.refundStatus === "FAILED" ? "bad" : b.refundStatus === "PENDING" ? "warn" : ""}`}
+                          >
+                            {REFUND_LABEL[b.refundStatus]}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      ""
+                    )}
+                  </td>
                   <td>
                     {b.flaggedForReview ? (
                       <span className="adm-badge bad" title={b.flagReason ?? ""}>

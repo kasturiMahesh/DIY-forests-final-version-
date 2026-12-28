@@ -139,8 +139,8 @@ export const MIYAWAKI_FACTS: { label: string; value: string }[] = [
 ];
 
 export const MIYAWAKI_BIOGRAPHY: string[] = [
-  "Akira Miyawaki was a Japanese botanist and plant ecologist who specialised in seeds and natural forests. He was born on 29 January 1928 in Takahashi, Okayama Prefecture, and died on 16 July 2021, aged 93. He is best known for the forest-restoration method that bears his name.",
-  "He studied biology at Hiroshima University and earned a Doctor of Science there in 1961. After working in Germany under the vegetation scientist Reinhold Tüxen, he returned to Japan and spent his career at Yokohama National University, mapping the country’s remaining native vegetation.",
+  "Dr. Akira Miyawaki, a renowned Japanese botanist and plant ecologist, believed in working with nature rather than against it. With a degree in Biology and a Doctorate in Science from Hiroshima University, he developed the Miyawaki Method, which uses diverse native plants grown closely together to restore natural ecosystems.",
+  "His vision teaches us that growing a forest is not just about planting trees but about bringing an entire ecosystem back to life. His approach was based on careful observation, scientific research and a deep understanding of local ecosystems. He studied native plant species, soil conditions and climate before beginning any plantation. He was Professor Emeritus at Yokohama National University, Japan. His remarkable contributions to ecological restoration earned him several prestigious honours, including the 2006 Blue Planet Prize, Japan's Purple Ribbon Medal and the Reinhold Tüxen Prize. His vision reminds us that creating a forest is not simply about planting trees; it is about restoring an entire ecosystem and bringing nature back to life.",
 ];
 
 export const MIYAWAKI_METHOD_INTRO: string[] = [

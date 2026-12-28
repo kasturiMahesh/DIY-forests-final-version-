@@ -1,5 +1,5 @@
 // Display helpers for the admin area (all times in IST, the webinar's time zone).
-import type { BookingStatus, Currency } from "@prisma/client";
+import type { BookingStatus, Currency, RefundStatus } from "@prisma/client";
 import { HOLD_MINUTES } from "./booking-constants";
 import { formatMinor } from "./pricing";
 
@@ -35,6 +35,13 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
   FAILED: "Failed",
   CANCELLED: "Cancelled",
   EXPIRED: "Expired",
+};
+
+export const REFUND_LABEL: Record<RefundStatus, string> = {
+  NOT_APPLICABLE: "No refund due",
+  PENDING: "Refund pending",
+  PROCESSED: "Refunded",
+  FAILED: "Refund failed",
 };
 
 /** An unpaid booking whose 15-minute hold has lapsed no longer holds a seat. */

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createSession, setSessionStatus } from "@/app/admin/actions";
+import { cancelSessionAndRefundAll, createSession, setSessionStatus } from "@/app/admin/actions";
 import { SessionForm } from "@/components/admin/SessionForm";
 import { requireAdminPage } from "@/lib/admin";
 import { fmtDateTime, fmtMoney } from "@/lib/admin-format";
@@ -90,11 +90,11 @@ export default async function AdminSessions({ searchParams }: { searchParams: Pr
                       </details>{" "}
                       <details className="adm-confirm">
                         <summary>
-                          <span className="adm-badge bad">Cancel</span>
+                          <span className="adm-badge bad">Cancel without refunds</span>
                         </summary>
                         <p className="adm-warnbox">
-                          Cancelling does <strong>not</strong> refund anyone, change existing
-                          bookings, or notify customers.
+                          This does <strong>not</strong> refund anyone, change existing bookings, or
+                          notify customers.
                           {s.confirmed + s.held > 0
                             ? ` This session has ${s.held} booked/held seat(s) that you must handle manually.`
                             : ""}
@@ -108,9 +108,34 @@ export default async function AdminSessions({ searchParams }: { searchParams: Pr
                         </form>
                       </details>
                     </>
-                  ) : (
+                  ) : null}
+                  {s.confirmed > 0 ? (
+                    <>
+                      {" "}
+                      <details className="adm-confirm">
+                        <summary>
+                          <span className="adm-badge bad">Cancel and refund everyone</span>
+                        </summary>
+                        <p className="adm-warnbox">
+                          Cancels this session and all <strong>{s.confirmed}</strong> confirmed
+                          booking(s). Every customer gets a <strong>100% refund</strong>, whatever
+                          the date, and an email. This can&apos;t be undone.
+                        </p>
+                        <form action={cancelSessionAndRefundAll}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <label style={{ display: "block", margin: "0 0 8px" }}>
+                            <input type="checkbox" name="confirm" value="yes" required /> Yes,
+                            cancel and refund {s.confirmed} booking(s)
+                          </label>
+                          <button className="adm-btn danger" type="submit">
+                            Cancel and refund everyone
+                          </button>
+                        </form>
+                      </details>
+                    </>
+                  ) : s.status !== "UPCOMING" ? (
                     <small>No actions (not upcoming)</small>
-                  )}
+                  ) : null}
                 </td>
               </tr>
             ))}
