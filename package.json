@@ -15,7 +15,8 @@
     "db:migrate": "node --env-file=.env.local ./node_modules/prisma/build/index.js migrate dev",
     "db:deploy": "node --env-file=.env.local ./node_modules/prisma/build/index.js migrate deploy",
     "db:seed": "node --env-file=.env.local ./node_modules/prisma/build/index.js db seed",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "test": "node --env-file=.env.local scripts/test-db.mjs && node --env-file=.env.local ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

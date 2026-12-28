@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import type { Role } from "@prisma/client";
 import { hashPassword, verifyPassword } from "./password";
 import { prisma } from "./prisma";
+import { isSessionStillValid } from "./session-check";
 
 // Auth.js v5 reads AUTH_URL / AUTH_SECRET. This project's env names are NEXTAUTH_URL / NEXTAUTH_SECRET,
 // so map them across (an explicit AUTH_* value, if someone sets one, wins).
@@ -74,15 +75,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return token;
       }
       if (!token.id) return token;
-      const row = await prisma.user.findUnique({
-        where: { id: token.id },
-        select: { passwordChangedAt: true },
-      });
-      if (!row) return null; // the account no longer exists
-      // Tokens from before this check existed have no stamp: treat them as signed in at time 0 (safest).
-      const signedInAt = token.signedInAt ?? 0;
-      if (row.passwordChangedAt && row.passwordChangedAt.getTime() > signedInAt) return null;
-      return token;
+      return (await isSessionStillValid(token.id, token.signedInAt)) ? token : null;
     },
     session({ session, token }) {
       if (token.id) session.user.id = token.id;

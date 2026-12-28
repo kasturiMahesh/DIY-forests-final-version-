@@ -43,7 +43,8 @@ export async function sendEmail(m: EmailMessage): Promise<string> {
     text,
     "",
   ].join("\r\n");
-  const dir = path.join(process.cwd(), "tmp", "emails");
+  // EMAIL_OUTBOX_DIR lets the tests write their mail somewhere they can read and clean up.
+  const dir = process.env.EMAIL_OUTBOX_DIR || path.join(process.cwd(), "tmp", "emails");
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, `${id}.eml`);
   await writeFile(file, eml, "utf8");

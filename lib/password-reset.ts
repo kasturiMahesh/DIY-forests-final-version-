@@ -5,7 +5,8 @@
 // - Resetting sets User.passwordChangedAt, which signs out every session that signed in before it (lib/auth.ts).
 // - Nothing here ever reveals whether an email address has an account, and the raw token is never logged.
 import { createHash, randomBytes } from "node:crypto";
-import { MIN_PASSWORD_LENGTH, RESET_PATH, RESET_TOKEN_MINUTES } from "./auth-routes";
+import { MIN_PASSWORD_LENGTH, RESET_PATH, RESET_TOKEN_MINUTES, safeRedirect } from "./auth-routes";
+import { allow } from "./rate-limit";
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from "./email";
 import { hashPassword } from "./password";
 import { prisma } from "./prisma";
@@ -108,22 +109,25 @@ export async function resetPasswordWithToken(
   const tokenHash = hashToken(raw);
   const passwordHash = await hashPassword(newPassword); // slow; done before the transaction opens
 
-  const userId = await prisma.$transaction(async (tx) => {
-    const claimed = await tx.passwordResetToken.updateMany({
-      where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
-      data: { usedAt: now },
-    });
-    if (claimed.count !== 1) return null;
-    const token = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
-    await tx.user.update({
-      where: { id: token.userId },
-      data: { passwordHash, passwordChangedAt: now },
-    });
-    await tx.passwordResetToken.deleteMany({
-      where: { userId: token.userId, usedAt: null },
-    });
-    return token.userId;
-  });
+  const userId = await prisma.$transaction(
+    async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) return null;
+      const token = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
+      await tx.user.update({
+        where: { id: token.userId },
+        data: { passwordHash, passwordChangedAt: now },
+      });
+      await tx.passwordResetToken.deleteMany({
+        where: { userId: token.userId, usedAt: null },
+      });
+      return token.userId;
+    },
+    { maxWait: 15_000, timeout: 15_000 },
+  );
   if (!userId) return invalid;
 
   try {
@@ -136,4 +140,59 @@ export async function resetPasswordWithToken(
     console.error("[password-reset] password changed but the notification failed", err);
   }
   return { ok: true };
+}
+
+// ---------- POST /api/account/forgot-password ----------
+
+const FORGOT_WINDOW_MS = 15 * 60_000;
+export const FORGOT_PER_EMAIL = 3;
+export const FORGOT_PER_IP = 10;
+/** Every forgot-password answer takes at least this long (plus jitter), known email or not. */
+export const FORGOT_MIN_RESPONSE_MS = 700;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * The whole forgot-password request: validation, per-IP and per-email limits, the token, and the padded timing.
+ * Always the same message for known and unknown emails. `minMs` exists for tests.
+ */
+export async function handleForgotPassword(
+  body: { email?: unknown; redirect?: unknown },
+  ctx: { ip: string | null; minMs?: number },
+): Promise<{
+  status: number;
+  body: { ok: boolean; message?: string; errors?: { email: string } };
+}> {
+  const started = Date.now();
+  const pad = async () => {
+    const min = ctx.minMs ?? FORGOT_MIN_RESPONSE_MS;
+    const wait = min + Math.floor(Math.random() * 120) - (Date.now() - started);
+    if (min > 0 && wait > 0) await new Promise((r) => setTimeout(r, wait));
+  };
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    return {
+      status: 400,
+      body: { ok: false, errors: { email: "Please enter a valid email address." } },
+    };
+  }
+  const ipOk = allow(`forgot:ip:${ctx.ip ?? "unknown"}`, FORGOT_PER_IP, FORGOT_WINDOW_MS);
+  const emailOk = allow(`forgot:email:${email}`, FORGOT_PER_EMAIL, FORGOT_WINDOW_MS);
+  if (!ipOk || !emailOk) {
+    await pad();
+    return {
+      status: 429,
+      body: { ok: false, message: "Too many requests. Please wait 15 minutes and try again." },
+    };
+  }
+  try {
+    await requestPasswordReset(email, {
+      ip: ctx.ip,
+      redirectTo: safeRedirect(typeof body.redirect === "string" ? body.redirect : null),
+    });
+  } catch (err) {
+    // Same answer as success: an error must not become a way to tell accounts apart.
+    console.error("[forgot-password] failed", err instanceof Error ? err.message : err);
+  }
+  await pad();
+  return { status: 200, body: { ok: true, message: FORGOT_MESSAGE } };
 }

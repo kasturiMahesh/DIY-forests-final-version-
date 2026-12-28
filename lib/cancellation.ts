@@ -199,19 +199,22 @@ export async function issueRefund(
 
 /** PENDING -> FAILED plus a review flag. Never overwrites a refund a webhook has already marked PROCESSED. */
 async function markRefundFailed(bookingId: string, reason: string) {
-  await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
-    const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
-    if (b.refundStatus !== "PENDING") return;
-    await tx.booking.update({
-      where: { id: bookingId },
-      data: {
-        refundStatus: "FAILED",
-        flaggedForReview: true,
-        flagReason: (b.flagReason ? `${b.flagReason} | ${reason}` : reason).slice(0, 2000),
-      },
-    });
-  });
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
+      const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
+      if (b.refundStatus !== "PENDING") return;
+      await tx.booking.update({
+        where: { id: bookingId },
+        data: {
+          refundStatus: "FAILED",
+          flaggedForReview: true,
+          flagReason: (b.flagReason ? `${b.flagReason} | ${reason}` : reason).slice(0, 2000),
+        },
+      });
+    },
+    { maxWait: 15_000, timeout: 15_000 },
+  );
 }
 
 export type RetryResult = "sent" | "failed" | "not_retryable";
