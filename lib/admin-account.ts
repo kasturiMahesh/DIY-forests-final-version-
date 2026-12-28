@@ -1,5 +1,5 @@
-// Input checks for scripts/create-admin.ts (the only way to create an ADMIN user). Kept here, free of
-// Prisma and readline, so they can be tested.
+// Input checks and the create-or-update for scripts/create-admin.ts (the only way to create an ADMIN user). Kept
+// here, free of Prisma imports and readline, so they can be tested.
 import { MIN_PASSWORD_LENGTH } from "./auth-routes";
 
 export const ADMIN_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -37,4 +37,76 @@ export function adminInputFromEnv(
   const problems = adminInputProblems(email, password);
   if (problems.length) return { problems };
   return { input: { email, name: env.ADMIN_NAME?.trim() || null, password } };
+}
+
+/** The few Prisma calls provisionAdmin needs (a PrismaClient satisfies this), so this file stays Prisma-free. */
+interface AdminDb {
+  $transaction<T>(fn: (tx: AdminTx) => Promise<T>): Promise<T>;
+}
+interface AdminTx {
+  user: {
+    findUnique(args: {
+      where: { email: string };
+      select: { id: true; role: true };
+    }): Promise<{ id: string; role: string } | null>;
+    create(args: {
+      data: { email: string; name: string | null; passwordHash: string; role: "ADMIN" };
+      select: { id: true; email: true };
+    }): Promise<{ id: string; email: string }>;
+    update(args: {
+      where: { id: string };
+      data: {
+        role: "ADMIN";
+        passwordHash: string;
+        passwordChangedAt: Date;
+        name?: string;
+      };
+      select: { id: true; email: true };
+    }): Promise<{ id: string; email: string }>;
+  };
+  passwordResetToken: {
+    deleteMany(args: { where: { userId: string; usedAt: null } }): Promise<unknown>;
+  };
+}
+
+export type ProvisionResult =
+  | { action: "created"; id: string; email: string }
+  | { action: "updated"; id: string; email: string; wasAdmin: boolean };
+
+/**
+ * Creates the admin, or, if the email already has an account, makes it an ADMIN and sets the new password. Safe
+ * to re-run. An update sets passwordChangedAt (every session signed in before now is signed out, lib/auth.ts) and
+ * deletes the account's unused forgot-password links. The name is changed only when one is given.
+ */
+export async function provisionAdmin(
+  db: AdminDb,
+  input: AdminInput,
+  passwordHash: string,
+  now = new Date(),
+): Promise<ProvisionResult> {
+  return db.$transaction(async (tx) => {
+    const existing = await tx.user.findUnique({
+      where: { email: input.email },
+      select: { id: true, role: true },
+    });
+    if (!existing) {
+      const user = await tx.user.create({
+        data: { email: input.email, name: input.name, passwordHash, role: "ADMIN" },
+        select: { id: true, email: true },
+      });
+      return { action: "created", ...user };
+    }
+    const user = await tx.user.update({
+      where: { id: existing.id },
+      data: {
+        role: "ADMIN",
+        passwordHash,
+        passwordChangedAt: now,
+        ...(input.name ? { name: input.name } : {}),
+      },
+      select: { id: true, email: true },
+    });
+    await tx.passwordResetToken.deleteMany({ where: { userId: existing.id, usedAt: null } });
+    return { action: "updated", ...user, wasAdmin: existing.role === "ADMIN" };
+  });
 }

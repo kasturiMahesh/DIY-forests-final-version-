@@ -329,11 +329,11 @@ an update hands the service's existing roles back to ECS; if your first deploy w
 Admins can only be created with `npm run admin:create`. There is no web page or API for it. In the
 container, the script reads its input from environment variables, so it needs no terminal:
 
-| Variable         | Required | Notes                                                                 |
-| ---------------- | -------- | --------------------------------------------------------------------- |
-| `ADMIN_EMAIL`    | yes      | Lower-cased before saving. The script stops if a user with it exists. |
-| `ADMIN_PASSWORD` | yes      | At least 12 characters (the same rule as sign-up). Never printed.     |
-| `ADMIN_NAME`     | no       | Display name.                                                         |
+| Variable         | Required | Notes                                                               |
+| ---------------- | -------- | ------------------------------------------------------------------- |
+| `ADMIN_EMAIL`    | yes      | Lower-cased before saving. If it already has an account, see below. |
+| `ADMIN_PASSWORD` | yes      | At least 12 characters (the same rule as sign-up). Never printed.   |
+| `ADMIN_NAME`     | no       | Display name.                                                       |
 
 Run it as a one-off ECS task from the service's own task definition. The task definition already gets
 `DATABASE_URL` from Parameter Store. The database must already be migrated, which happens when the service
@@ -388,8 +388,8 @@ starts, so deploy the service first.
    rm admin-overrides.json
    ```
 
-   Exit code `0` means the admin was created. Anything else means nothing was created; the reason (a weak
-   password, a bad email, or the user already exists) is in the task's CloudWatch log. Use the
+   Exit code `0` means the admin was created (or updated, see below). Anything else means nothing was
+   changed; the reason (a weak password or a bad email) is in the task's CloudWatch log. Use the
    `subnets`, `securityGroups` and `assignPublicIp` values from step 1. A task in private subnets
    needs `assignPublicIp=DISABLED`.
 
@@ -399,7 +399,13 @@ starts, so deploy the service first.
    The one-time password then stops working.
 
 The `command` override only replaces the container's `CMD`, so `tini` still runs as PID 1. The task skips
-the web server's startup checks and migrations; it only connects to the database and adds one user.
+the web server's startup checks and migrations; it only connects to the database and adds or updates one user.
+
+**It is safe to re-run.** If `ADMIN_EMAIL` already has an account (a customer, or an admin who is locked out),
+the script makes it an ADMIN and sets the new password instead of failing. It also sets the account's
+password-changed time, so every session that signed in before then is signed out, and it cancels any unused
+forgot-password links. It keeps the existing name unless `ADMIN_NAME` is given. The log line says whether the
+user was created or updated; it never prints the password. Step 4 applies here too.
 
 To test the same thing locally against the image:
 

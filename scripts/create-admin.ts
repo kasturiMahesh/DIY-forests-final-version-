@@ -7,11 +7,17 @@
 // - Environment: ADMIN_EMAIL, ADMIN_PASSWORD and optional ADMIN_NAME. Nothing is asked, so it works with
 //   no terminal (a one-off ECS task, see docs/DEPLOYMENT.md).
 // - Otherwise it asks at the terminal (or reads the answers from piped input).
-// It never prints the password.
+// Safe to re-run: if the email already has an account, it becomes an ADMIN with the new password, and every
+// session signed in before that is signed out. It never prints the password.
 
 import { PrismaClient } from "@prisma/client";
 import { createInterface } from "node:readline";
-import { adminInputFromEnv, adminInputProblems, type AdminInput } from "../lib/admin-account";
+import {
+  adminInputFromEnv,
+  adminInputProblems,
+  provisionAdmin,
+  type AdminInput,
+} from "../lib/admin-account";
 import { MIN_PASSWORD_LENGTH } from "../lib/auth-routes";
 import { hashPassword } from "../lib/password";
 
@@ -89,18 +95,15 @@ async function main() {
 
   const prisma = new PrismaClient();
   try {
-    if (await prisma.user.findUnique({ where: { email: input.email } })) {
-      throw new Error("A user with that email already exists. Nothing was changed.");
+    const r = await provisionAdmin(prisma, input, await hashPassword(input.password));
+    if (r.action === "created") {
+      console.log(`Created ADMIN user ${r.email} (id ${r.id}).`);
+    } else {
+      console.log(
+        `${r.email} already had an account (id ${r.id}): ${r.wasAdmin ? "it is an ADMIN" : "it is now an ADMIN"}, ` +
+          "the password was changed, and every session signed in before now is signed out.",
+      );
     }
-    const user = await prisma.user.create({
-      data: {
-        email: input.email,
-        name: input.name,
-        passwordHash: await hashPassword(input.password),
-        role: "ADMIN",
-      },
-    });
-    console.log(`Created ADMIN user ${user.email} (id ${user.id}).`);
   } finally {
     await prisma.$disconnect();
   }
