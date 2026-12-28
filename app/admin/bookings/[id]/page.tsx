@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { markBookingReviewed, retryBookingRefund } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/admin";
 import { fmtDateTime, fmtMoney, holdExpired, REFUND_LABEL, STATUS_LABEL } from "@/lib/admin-format";
-import { STUCK_REFUND_MS } from "@/lib/cancellation";
 import { getBookingDetail, getEventsForBooking } from "@/lib/admin-queries";
 
 export default async function AdminBookingDetail({
@@ -148,25 +147,40 @@ export default async function AdminBookingDetail({
                   "(none)"
                 )}
               </dd>
-              <dt>Refund id</dt>
-              <dd>{b.razorpayRefundId ?? "(none yet)"}</dd>
             </dl>
-            {(b.refundStatus === "FAILED" ||
-              (b.refundStatus === "PENDING" &&
-                !b.razorpayRefundId &&
-                b.updatedAt.getTime() < Date.now() - STUCK_REFUND_MS)) && (
-              <form action={retryBookingRefund} style={{ marginTop: 12 }}>
-                <input type="hidden" name="id" value={b.id} />
-                <p style={{ margin: "0 0 8px", fontSize: ".88rem" }}>
-                  {b.refundStatus === "FAILED"
-                    ? "The refund failed. Retrying sends it again (only once, even if clicked twice)."
-                    : "The refund was never sent to the gateway. Retrying sends it now."}
-                </p>
-                <button className="adm-btn" type="submit">
-                  Retry refund
-                </button>
-              </form>
+            {b.refunds.length > 0 && (
+              <>
+                <h4 style={{ margin: "12px 0 6px" }}>Refund attempts</h4>
+                <ol style={{ margin: 0, paddingLeft: 20, fontSize: ".88rem" }}>
+                  {b.refunds.map((r) => (
+                    <li key={r.id} style={{ marginBottom: 6 }}>
+                      {fmtDateTime(r.createdAt)} · {fmtMoney(b.currency, r.amountMinor)} ·{" "}
+                      <strong>{REFUND_LABEL[r.status]}</strong>
+                      <br />
+                      <small>
+                        {r.razorpayRefundId ?? "no refund id from the gateway"} (receipt {r.id})
+                        {r.failureReason ? ` · ${r.failureReason}` : ""}
+                      </small>
+                    </li>
+                  ))}
+                </ol>
+              </>
             )}
+            {b.status === "CANCELLED" &&
+              (b.refundAmountMinor ?? 0) > 0 &&
+              (b.refundStatus === "FAILED" || b.refundStatus === "PENDING") && (
+                <form action={retryBookingRefund} style={{ marginTop: 12 }}>
+                  <input type="hidden" name="id" value={b.id} />
+                  <p style={{ margin: "0 0 8px", fontSize: ".88rem" }}>
+                    {b.refundStatus === "FAILED"
+                      ? "The refund failed. Retrying makes a new refund (only once, even if clicked twice)."
+                      : "We first ask Razorpay about the current refund. A new one is made only if Razorpay says it failed or never existed. A pending refund is never retried."}
+                  </p>
+                  <button className="adm-btn" type="submit">
+                    {b.refundStatus === "FAILED" ? "Retry refund" : "Check with Razorpay and retry"}
+                  </button>
+                </form>
+              )}
           </section>
         )}
       </div>

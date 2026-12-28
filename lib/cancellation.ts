@@ -1,15 +1,27 @@
 // Booking cancellation and refund ISSUING (server only).
 //
 // The state change (CONFIRMED -> CANCELLED, with the refund decided) happens in one transaction under the same lock
-// order as payments: the session row first, then the booking row. The refund API call happens AFTER the commit and
-// never undoes the cancellation: if it fails, the booking stays CANCELLED with refundStatus FAILED and a review flag.
-// Whether a refund actually went through is recorded only by processPaymentEvent() (refund.processed / failed).
-import type { BookingStatus, Currency, RefundStatus } from "@prisma/client";
+// order as payments: the session row first, then the booking row. The same transaction creates the refund ATTEMPT
+// (a BookingRefund row). The refund API call happens AFTER the commit and never undoes the cancellation.
+//
+// Refund attempts:
+// - Every attempt is kept. A retry creates a new attempt; it never reuses or overwrites an old one.
+// - createAttemptLocked() is the only place an attempt is created. Under the booking row lock it checks that
+//   PENDING + PROCESSED attempts never add up to more than refundAmountMinor.
+// - Only the code that created an attempt sends it, so an attempt is never sent twice.
+// - A retry is allowed only once the current attempt is known to have FAILED: by a refund.failed webhook, by the
+//   gateway refusing the request outright, or by asking the gateway right before retrying (GET /v1/refunds/{id}, or,
+//   when no refund id came back, the payment's refund list by receipt). A PENDING refund is never retried.
+// - Whether a refund actually went through is recorded only by processPaymentEvent() (refund.processed / failed);
+//   a state fetched from the gateway goes through it too, as a Razorpay-shaped refund event.
+import type { BookingStatus, Currency, Prisma, RefundStatus } from "@prisma/client";
 import { sendCancellationEmail } from "./email";
 import {
+  buildRefundEventPayload,
   buildSimulatedRefundPayload,
   GatewayError,
   getPaymentGateway,
+  type GatewayRefundInfo,
   type PaymentGateway,
 } from "./payment-gateway";
 import { processPaymentEvent } from "./payment-processing";
@@ -17,7 +29,11 @@ import { prisma } from "./prisma";
 import { refundAmountFor, refundPercentFor } from "./refund-policy";
 
 export const MAX_CANCEL_REASON = 500;
-/** A PENDING refund that never got a gateway id this long after cancelling is treated as stuck (retryable). */
+/**
+ * An attempt whose refund call never returned a gateway id is only checked (and maybe retried) this long after it
+ * was created, so a slow call that is still in flight can never be raced by a retry. The gateway call itself times
+ * out after 10 seconds.
+ */
 export const STUCK_REFUND_MS = 10 * 60_000;
 const SESSION_CANCEL_REASON = "Webinar session cancelled by DIY Forests (full refund).";
 
@@ -106,7 +122,8 @@ export async function cancelBookingByCustomer(
           refundStatus: amount > 0 ? "PENDING" : "NOT_APPLICABLE",
         },
       });
-      return { kind: "cancelled" as const, booking: updated };
+      const attemptId = amount > 0 ? await createAttemptLocked(tx, booking.id) : null;
+      return { kind: "cancelled" as const, booking: updated, attemptId };
     },
     { maxWait: 15_000, timeout: 15_000 },
   );
@@ -132,41 +149,69 @@ export async function cancelBookingByCustomer(
     return { ok: true, alreadyCancelled: true, booking: toView(outcome.booking) };
   }
 
-  if ((outcome.booking.refundAmountMinor ?? 0) > 0) await issueRefund(outcome.booking.id, opts);
+  if (outcome.attemptId) await sendAttempt(outcome.attemptId, opts);
   await emailCancellation(outcome.booking.id, false);
   const fresh = await prisma.booking.findUniqueOrThrow({ where: { id: outcome.booking.id } });
   return { ok: true, alreadyCancelled: false, booking: toView(fresh) };
 }
 
 /**
- * Sends the refund for a CANCELLED booking that has a refund amount and no gateway refund id yet. Callers must
- * make sure only one of them runs for a booking (the cancel transaction, or a claim in retryRefund).
- * Returns "sent" (the gateway accepted it), "failed" (flagged for review) or "skipped" (nothing to send).
+ * Creates the next refund attempt for a CANCELLED booking, for whatever is still owed. The caller MUST hold the
+ * booking row lock (SELECT ... FOR UPDATE, after the session row) in this same transaction. Returns null when
+ * nothing is owed: PENDING + PROCESSED attempts already cover refundAmountMinor, so the sum can never exceed it.
  */
-export async function issueRefund(
+async function createAttemptLocked(
+  tx: Prisma.TransactionClient,
   bookingId: string,
-  opts: Options = {},
-): Promise<"sent" | "failed" | "skipped"> {
-  const b = await prisma.booking.findUnique({ where: { id: bookingId } });
-  if (!b || b.status !== "CANCELLED" || !b.refundAmountMinor || b.razorpayRefundId)
-    return "skipped";
-  if (b.refundStatus !== "PENDING") return "skipped";
+): Promise<string | null> {
+  const b = await tx.booking.findUniqueOrThrow({
+    where: { id: bookingId },
+    select: { status: true, refundAmountMinor: true },
+  });
+  if (b.status !== "CANCELLED" || !b.refundAmountMinor) return null;
+  const committed = await tx.bookingRefund.aggregate({
+    where: { bookingId, status: { in: ["PENDING", "PROCESSED"] } },
+    _sum: { amountMinor: true },
+  });
+  const remaining = b.refundAmountMinor - (committed._sum.amountMinor ?? 0);
+  if (remaining <= 0) return null;
+  const attempt = await tx.bookingRefund.create({ data: { bookingId, amountMinor: remaining } });
+  await tx.booking.update({ where: { id: bookingId }, data: { refundStatus: "PENDING" } });
+  return attempt.id;
+}
+
+export type SendResult = "sent" | "failed" | "unknown" | "skipped";
+
+/**
+ * Sends ONE refund attempt to the gateway. Only the code that created the attempt calls this.
+ * - "sent": the gateway accepted it (its outcome arrives as a refund webhook).
+ * - "failed": the gateway refused it outright (nothing was refunded); the attempt is FAILED and flagged.
+ * - "unknown": the call broke (e.g. timeout), so the refund may or may not exist. The attempt stays PENDING and the
+ *   booking is flagged; a retry first asks the gateway.
+ */
+async function sendAttempt(attemptId: string, opts: Options = {}): Promise<SendResult> {
+  const a = await prisma.bookingRefund.findUnique({
+    where: { id: attemptId },
+    include: { booking: true },
+  });
+  if (!a || a.status !== "PENDING" || a.razorpayRefundId) return "skipped";
+  const b = a.booking;
   if (!b.razorpayPaymentId) {
-    await markRefundFailed(b.id, "Refund not sent: the booking has no payment id");
+    await failAttempt(a.id, "Refund not sent: the booking has no payment id");
     return "failed";
   }
   let gateway: PaymentGateway;
   try {
     gateway = opts.gateway ?? getPaymentGateway();
   } catch (err) {
-    await markRefundFailed(b.id, `Refund not sent: ${err instanceof Error ? err.message : err}`);
+    await failAttempt(a.id, `Refund not sent: ${err instanceof Error ? err.message : err}`);
     return "failed";
   }
   try {
-    const refund = await gateway.refund(b.razorpayPaymentId, b.refundAmountMinor, b.id);
+    const refund = await gateway.refund(b.razorpayPaymentId, a.amountMinor, a.id);
     // Store the id only if a racing refund webhook has not already done it.
-    await prisma.booking.updateMany({
-      where: { id: b.id, razorpayRefundId: null },
+    await prisma.bookingRefund.updateMany({
+      where: { id: a.id, razorpayRefundId: null },
       data: { razorpayRefundId: refund.id },
     });
     if (gateway.mode === "simulated") {
@@ -174,9 +219,9 @@ export async function issueRefund(
       const { eventId, payload } = buildSimulatedRefundPayload("processed", {
         refundId: refund.id,
         paymentId: b.razorpayPaymentId,
-        amountMinor: b.refundAmountMinor,
+        amountMinor: a.amountMinor,
         currency: b.currency,
-        receipt: b.id,
+        receipt: a.id,
       });
       await processPaymentEvent(eventId, payload);
     }
@@ -188,26 +233,84 @@ export async function issueRefund(
         : err instanceof Error
           ? err.message
           : String(err);
-    console.error("[refund] gateway refund failed", b.id, detail);
-    await markRefundFailed(
+    console.error("[refund] gateway refund call failed", b.id, a.id, detail);
+    if (refusedOutright(err)) {
+      await failAttempt(a.id, `Refund of ${a.amountMinor} ${b.currency} failed: ${detail}`);
+      return "failed";
+    }
+    await flagBooking(
       b.id,
-      `Refund of ${b.refundAmountMinor} ${b.currency} failed: ${detail}`,
+      `Refund of ${a.amountMinor} ${b.currency} (attempt ${a.id}) may not have reached the gateway: ${detail}. Retry refund checks with the gateway first, from ${STUCK_REFUND_MS / 60_000} minutes after the attempt.`,
     );
-    return "failed";
+    return "unknown";
   }
 }
 
-/** PENDING -> FAILED plus a review flag. Never overwrites a refund a webhook has already marked PROCESSED. */
-async function markRefundFailed(bookingId: string, reason: string) {
+/**
+ * True only when the gateway certainly made no refund: it was never called (not configured), it refused our
+ * credentials, or it answered with a 4xx (or we refused the input locally). Timeouts, network errors, 5xx and odd
+ * responses are NOT certain, because the refund may exist.
+ */
+function refusedOutright(err: unknown): boolean {
+  if (!(err instanceof GatewayError)) return false;
+  if (err.code === "not_configured" || err.code === "auth") return true;
+  return err.code === "rejected" && (err.httpStatus === undefined || err.httpStatus < 500);
+}
+
+/**
+ * PENDING attempt -> FAILED, with a review flag. Never touches an attempt that has left PENDING, and with
+ * `onlyWithoutGatewayId` never one that has a gateway id (a webhook may have attached one meanwhile). The booking's
+ * refundStatus follows only if this is its latest attempt.
+ */
+async function failAttempt(
+  attemptId: string,
+  reason: string,
+  { onlyWithoutGatewayId = false } = {},
+): Promise<boolean> {
+  return prisma.$transaction(
+    async (tx) => {
+      const a = await tx.bookingRefund.findUniqueOrThrow({
+        where: { id: attemptId },
+        include: { booking: { select: { webinarSessionId: true } } },
+      });
+      await tx.$queryRaw`SELECT "id" FROM "WebinarSession" WHERE "id" = ${a.booking.webinarSessionId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${a.bookingId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "BookingRefund" WHERE "id" = ${attemptId} FOR UPDATE`;
+      const fresh = await tx.bookingRefund.findUniqueOrThrow({ where: { id: attemptId } });
+      if (fresh.status !== "PENDING") return false;
+      if (onlyWithoutGatewayId && fresh.razorpayRefundId) return false;
+      await tx.bookingRefund.update({
+        where: { id: attemptId },
+        data: { status: "FAILED", failureReason: reason.slice(0, 2000) },
+      });
+      const latest = await tx.bookingRefund.findFirstOrThrow({
+        where: { bookingId: a.bookingId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true },
+      });
+      const b = await tx.booking.findUniqueOrThrow({ where: { id: a.bookingId } });
+      await tx.booking.update({
+        where: { id: a.bookingId },
+        data: {
+          ...(latest.id === attemptId ? { refundStatus: "FAILED" as const } : {}),
+          flaggedForReview: true,
+          flagReason: (b.flagReason ? `${b.flagReason} | ${reason}` : reason).slice(0, 2000),
+        },
+      });
+      return true;
+    },
+    { maxWait: 15_000, timeout: 15_000 },
+  );
+}
+
+async function flagBooking(bookingId: string, reason: string) {
   await prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
       const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
-      if (b.refundStatus !== "PENDING") return;
       await tx.booking.update({
         where: { id: bookingId },
         data: {
-          refundStatus: "FAILED",
           flaggedForReview: true,
           flagReason: (b.flagReason ? `${b.flagReason} | ${reason}` : reason).slice(0, 2000),
         },
@@ -217,34 +320,107 @@ async function markRefundFailed(bookingId: string, reason: string) {
   );
 }
 
-export type RetryResult = "sent" | "failed" | "not_retryable";
+export type RetryResult =
+  SendResult | "still_pending" | "already_processed" | "could_not_check" | "not_retryable";
 
 /**
- * Admin "Retry refund": for a FAILED refund, or a PENDING one that never got a gateway id (stuck). The claim is a
- * single conditional UPDATE, so two clicks (or two admins) can never send two refunds.
+ * Admin "Retry refund". Asks the gateway about the current attempt first; a new attempt is made only if that one
+ * has FAILED. The attempt is created in a locked transaction that re-checks the amount still owed, so two clicks
+ * (or two admins) can never send two refunds.
  */
 export async function retryRefund(bookingId: string, opts: Options = {}): Promise<RetryResult> {
   const now = opts.now ?? new Date();
-  const claimed = await prisma.booking.updateMany({
-    where: {
-      id: bookingId,
-      status: "CANCELLED",
-      refundAmountMinor: { gt: 0 },
-      OR: [
-        { refundStatus: "FAILED" },
-        {
-          refundStatus: "PENDING",
-          razorpayRefundId: null,
-          updatedAt: { lt: new Date(now.getTime() - STUCK_REFUND_MS) },
-        },
-      ],
-    },
-    // A failed refund's id is cleared so a new refund can be made (the gateway still dedupes by receipt).
-    data: { refundStatus: "PENDING", razorpayRefundId: null },
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  if (!booking || booking.status !== "CANCELLED" || !booking.refundAmountMinor) {
+    return "not_retryable";
+  }
+  let gateway: PaymentGateway;
+  try {
+    gateway = opts.gateway ?? getPaymentGateway();
+  } catch {
+    return "could_not_check";
+  }
+
+  const current = await prisma.bookingRefund.findFirst({
+    where: { bookingId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
-  if (!claimed.count) return "not_retryable";
-  const r = await issueRefund(bookingId, opts);
+  if (current?.status === "PROCESSED") return "already_processed";
+  if (current?.status === "PENDING") {
+    const state = await checkAttemptWithGateway(current.id, gateway, now);
+    if (state !== "failed") return state;
+  }
+
+  const attemptId = await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "WebinarSession" WHERE "id" = ${booking.webinarSessionId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
+      return createAttemptLocked(tx, bookingId);
+    },
+    { maxWait: 15_000, timeout: 15_000 },
+  );
+  if (!attemptId) return "not_retryable";
+  const r = await sendAttempt(attemptId, { ...opts, gateway });
   return r === "skipped" ? "not_retryable" : r;
+}
+
+/**
+ * Asks the gateway what happened to a PENDING attempt and records the answer through the ONE processor.
+ * Returns "failed" only when the gateway confirms the refund failed or does not exist.
+ */
+async function checkAttemptWithGateway(
+  attemptId: string,
+  gateway: PaymentGateway,
+  now: Date,
+): Promise<"failed" | "still_pending" | "already_processed" | "could_not_check"> {
+  const attempt = await prisma.bookingRefund.findUniqueOrThrow({
+    where: { id: attemptId },
+    include: { booking: true },
+  });
+  const paymentId = attempt.booking.razorpayPaymentId;
+  let info: GatewayRefundInfo | null;
+  try {
+    if (attempt.razorpayRefundId) {
+      info = await gateway.fetchRefund(attempt.razorpayRefundId);
+    } else {
+      // No gateway id: the first call may still be in flight. Wait it out before asking.
+      if (now.getTime() - attempt.createdAt.getTime() < STUCK_REFUND_MS) return "still_pending";
+      info = paymentId ? await gateway.findRefundByReceipt(paymentId, attempt.id) : null;
+    }
+  } catch (err) {
+    console.error("[refund] could not check refund with the gateway", attempt.id, err);
+    return "could_not_check";
+  }
+
+  if (!info) {
+    // The gateway has no refund for this attempt, so it was never made.
+    await failAttempt(
+      attempt.id,
+      `Refund attempt ${attempt.id} was never made at the gateway (checked before retrying)`,
+      { onlyWithoutGatewayId: true },
+    );
+    // Re-read: a parallel retry may have recorded the same answer first.
+    const now2 = await prisma.bookingRefund.findUniqueOrThrow({ where: { id: attempt.id } });
+    return now2.status === "FAILED" ? "failed" : "could_not_check";
+  }
+  if (info.status !== "processed" && info.status !== "failed") return "still_pending";
+
+  const { eventId, payload } = buildRefundEventPayload(
+    info.status,
+    {
+      refundId: info.id,
+      paymentId: info.paymentId,
+      amountMinor: info.amountMinor,
+      currency: info.currency || attempt.booking.currency,
+      receipt: info.receipt ?? attempt.id,
+    },
+    `refund_check_${info.id}_${info.status}`,
+  );
+  await processPaymentEvent(eventId, payload);
+  const fresh = await prisma.bookingRefund.findUniqueOrThrow({ where: { id: attempt.id } });
+  if (fresh.status === "FAILED") return "failed";
+  if (fresh.status === "PROCESSED") return "already_processed";
+  return "could_not_check"; // e.g. the processor flagged a mismatch: a human decides
 }
 
 export interface SessionCancelSummary {
@@ -279,19 +455,28 @@ export async function cancelSessionWithRefunds(
             "updatedAt" = ${now}
         WHERE "webinarSessionId" = ${sessionId} AND "status" = 'CONFIRMED'
         RETURNING "id"`;
-      return cancelled.map((r) => r.id);
+      const attempts: string[] = [];
+      for (const { id } of cancelled) {
+        const attemptId = await createAttemptLocked(tx, id);
+        if (attemptId) attempts.push(attemptId);
+      }
+      return { bookingIds: cancelled.map((r) => r.id), attempts };
     },
     { maxWait: 15_000, timeout: 30_000 },
   );
   if (!ids) return { ok: false, message: "Session not found." };
 
-  const summary: SessionCancelSummary = { cancelled: ids.length, refunded: 0, failed: 0 };
-  for (const id of ids) {
-    const r = await issueRefund(id, opts);
+  const summary: SessionCancelSummary = {
+    cancelled: ids.bookingIds.length,
+    refunded: 0,
+    failed: 0,
+  };
+  for (const attemptId of ids.attempts) {
+    const r = await sendAttempt(attemptId, opts);
     if (r === "sent") summary.refunded += 1;
-    if (r === "failed") summary.failed += 1;
-    await emailCancellation(id, true);
+    if (r === "failed" || r === "unknown") summary.failed += 1;
   }
+  for (const id of ids.bookingIds) await emailCancellation(id, true);
   return { ok: true, summary };
 }
 

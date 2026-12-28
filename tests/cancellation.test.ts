@@ -1,7 +1,10 @@
 import {
+  attemptsFor,
   cleanup,
+  committedRefund,
   DAY,
   emails,
+  fakeGateway,
   makeConfirmedBooking,
   makeSession,
   makeUser,
@@ -16,29 +19,6 @@ import {
   cancelSessionWithRefunds,
   retryRefund,
 } from "../lib/cancellation";
-import { GatewayError, type PaymentGateway } from "../lib/payment-gateway";
-
-/** A gateway that records refund calls. `failFor`: receipts (booking ids) whose refund throws. */
-function fakeGateway(opts: { fail?: boolean; failFor?: Set<string> } = {}) {
-  const calls: { paymentId: string; amount: number; receipt: string }[] = [];
-  const gateway: PaymentGateway = {
-    mode: "razorpay",
-    async createOrder() {
-      throw new Error("not used");
-    },
-    verifyWebhookSignature: () => false,
-    async refund(paymentId, amount, receipt) {
-      calls.push({ paymentId, amount, receipt });
-      await new Promise((r) => setTimeout(r, 25));
-      if (opts.fail || opts.failFor?.has(receipt)) {
-        throw new GatewayError("network", "Could not reach the payment provider.", "timeout");
-      }
-      return { id: `rfnd_test_${receipt}`, status: "pending" };
-    },
-  };
-  return { gateway, calls };
-}
-
 const inDays = (d: number) => new Date(Date.now() + d * DAY);
 
 beforeEach(resetDb);
@@ -104,9 +84,18 @@ describe("customer cancel", () => {
       assert.equal(row.cancelReason, "Plans changed");
       assert.equal(row.refundStatus, amount ? "PENDING" : "NOT_APPLICABLE");
       assert.equal(calls.length, amount ? 1 : 0);
+      const attempts = await attemptsFor(b.id);
+      assert.equal(attempts.length, amount ? 1 : 0);
       if (amount) {
-        assert.deepEqual(calls[0], { paymentId: b.razorpayPaymentId, amount, receipt: b.id });
-        assert.equal(row.razorpayRefundId, `rfnd_test_${b.id}`);
+        // The receipt is the attempt id, so webhooks match this exact attempt.
+        assert.deepEqual(calls[0], {
+          paymentId: b.razorpayPaymentId,
+          amount,
+          receipt: attempts[0].id,
+        });
+        assert.equal(attempts[0].razorpayRefundId, `rfnd_test${attempts[0].id}`);
+        assert.equal(attempts[0].amountMinor, amount);
+        assert.equal(attempts[0].status, "PENDING");
       }
       // The price snapshot is untouched.
       assert.equal(row.totalAmountMinor, 17582);
@@ -147,31 +136,96 @@ describe("customer cancel", () => {
     assert.ok(now.ok, "the freed seat can be booked");
   });
 
-  it("a refund failure keeps the booking cancelled and flags it; retry sends it once", async () => {
+  it("a refund the gateway refuses (4xx) is FAILED and flagged; retry makes one new attempt", async () => {
     const u = await makeUser();
     const s = await makeSession(inDays(12));
     const b = await makeConfirmedBooking(u.id, s.id);
-    const failing = fakeGateway({ fail: true });
-    const r = await cancelBookingByCustomer(u.id, b.id, null, { gateway: failing.gateway });
+    const refusing = fakeGateway({ fail: true, failKind: "rejected" });
+    const r = await cancelBookingByCustomer(u.id, b.id, null, { gateway: refusing.gateway });
     assert.ok(r.ok);
     let row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
     assert.equal(row.status, "CANCELLED");
     assert.equal(row.refundStatus, "FAILED");
     assert.equal(row.flaggedForReview, true);
     assert.match(row.flagReason ?? "", /Refund of 17582 INR failed/);
-    assert.equal(row.razorpayRefundId, null);
+    let attempts = await attemptsFor(b.id);
+    assert.deepEqual(
+      attempts.map((a) => a.status),
+      ["FAILED"],
+    );
 
     const ok = fakeGateway();
-    const [x, y] = await Promise.all([
-      retryRefund(b.id, { gateway: ok.gateway }),
-      retryRefund(b.id, { gateway: ok.gateway }),
-    ]);
-    assert.deepEqual([x, y].sort(), ["not_retryable", "sent"]);
-    assert.equal(ok.calls.length, 1, "two retries, one refund");
+    assert.equal(await retryRefund(b.id, { gateway: ok.gateway }), "sent");
+    assert.equal(ok.calls.length, 1);
     row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
     assert.equal(row.refundStatus, "PENDING");
-    assert.equal(row.razorpayRefundId, `rfnd_test_${b.id}`);
-    assert.equal(await retryRefund(b.id, { gateway: ok.gateway }), "not_retryable");
+    attempts = await attemptsFor(b.id);
+    assert.deepEqual(
+      attempts.map((a) => a.status),
+      ["FAILED", "PENDING"],
+    );
+    assert.equal(ok.calls[0].receipt, attempts[1].id);
+    // The new attempt is pending at the gateway: a second click is refused and sends nothing.
+    assert.equal(await retryRefund(b.id, { gateway: ok.gateway }), "still_pending");
+    assert.equal(ok.calls.length, 1);
+    assert.equal(await committedRefund(b.id), 17582);
+  });
+
+  it("a refund call that times out is NOT treated as failed: retry waits, asks the gateway, then retries", async () => {
+    const u = await makeUser();
+    const s = await makeSession(inDays(12));
+    const b = await makeConfirmedBooking(u.id, s.id);
+    const broken = fakeGateway({ fail: true, failKind: "network" });
+    await cancelBookingByCustomer(u.id, b.id, null, { gateway: broken.gateway });
+    let row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
+    assert.equal(row.refundStatus, "PENDING", "unknown outcome: still pending");
+    assert.equal(row.flaggedForReview, true);
+    assert.match(row.flagReason ?? "", /may not have reached the gateway/);
+
+    const ok = fakeGateway();
+    // Straight away: the first call could still be in flight, so nothing is sent.
+    assert.equal(await retryRefund(b.id, { gateway: ok.gateway }), "still_pending");
+    assert.equal(ok.calls.length, 0);
+
+    // 11 minutes later: the gateway has no refund with that receipt, so the attempt FAILED and one new one is made.
+    const later = new Date(Date.now() + 11 * 60_000);
+    assert.equal(await retryRefund(b.id, { gateway: ok.gateway, now: later }), "sent");
+    assert.equal(ok.calls.length, 1);
+    const attempts = await attemptsFor(b.id);
+    assert.deepEqual(
+      attempts.map((a) => a.status),
+      ["FAILED", "PENDING"],
+    );
+    assert.match(attempts[0].failureReason ?? "", /never made at the gateway/);
+    row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
+    assert.equal(row.refundStatus, "PENDING");
+  });
+
+  it("a timed-out call that DID reach the gateway is adopted, not repeated", async () => {
+    const u = await makeUser();
+    const s = await makeSession(inDays(12));
+    const b = await makeConfirmedBooking(u.id, s.id);
+    const broken = fakeGateway({ fail: true, failKind: "network" });
+    await cancelBookingByCustomer(u.id, b.id, null, { gateway: broken.gateway });
+    const [attempt] = await attemptsFor(b.id);
+    // Razorpay did make it (we just never heard back), and it has since been processed.
+    const gw = fakeGateway();
+    gw.remote.set("rfnd_LOST", {
+      id: "rfnd_LOST",
+      paymentId: b.razorpayPaymentId!,
+      amountMinor: 17582,
+      currency: "INR",
+      status: "processed",
+      receipt: attempt.id,
+    });
+    const later = new Date(Date.now() + 11 * 60_000);
+    assert.equal(await retryRefund(b.id, { gateway: gw.gateway, now: later }), "already_processed");
+    assert.equal(gw.calls.length, 0, "no second refund");
+    const [fresh] = await attemptsFor(b.id);
+    assert.equal(fresh.status, "PROCESSED");
+    assert.equal(fresh.razorpayRefundId, "rfnd_LOST");
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
+    assert.equal(row.refundStatus, "PROCESSED");
   });
 
   it("simulated mode: the refund is processed through the shared webhook processor", async () => {
@@ -182,7 +236,10 @@ describe("customer cancel", () => {
     assert.ok(r.ok);
     const row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
     assert.equal(row.refundStatus, "PROCESSED");
-    assert.equal(row.razorpayRefundId, `rfnd_sim_${b.id}`);
+    const attempts = await attemptsFor(b.id);
+    assert.equal(attempts.length, 1);
+    assert.equal(attempts[0].status, "PROCESSED");
+    assert.equal(attempts[0].razorpayRefundId, `rfnd_sim_${attempts[0].id}`);
     const events = await prisma.paymentWebhookEvent.findMany({ where: { bookingId: b.id } });
     assert.deepEqual(
       events.map((e) => e.eventType),
@@ -203,7 +260,10 @@ describe("admin: cancel session and refund everyone", () => {
       location: "Test",
     });
     assert.ok(pending.ok);
-    const { gateway, calls } = fakeGateway({ failFor: new Set([bs[1].id]) });
+    const { gateway, calls } = fakeGateway({
+      failForPayment: new Set([bs[1].razorpayPaymentId!]),
+      failKind: "rejected",
+    });
 
     const r = await cancelSessionWithRefunds(s.id, { gateway });
     assert.ok(r.ok);

@@ -101,6 +101,16 @@ orders need "International Payments" enabled on the Razorpay account.
 
 Customers cancel a CONFIRMED booking from My bookings. The refund comes from `lib/refund-policy.ts` (10+ days before
 the start: 100%, 5 to 10 days: 50%, less: 0%), decided on the server. The refund is sent to the gateway after the
-cancellation is saved; a gateway failure leaves the booking CANCELLED with refund status FAILED and a review flag, and an
-admin can retry it from the booking page. Admins can also "Cancel and refund everyone" for a whole session (100% each).
+cancellation is saved. Every refund attempt is a `BookingRefund` row whose id is the Razorpay receipt, so webhooks
+match the exact attempt. Creating an attempt checks, under the booking lock, that PENDING + PROCESSED attempts never
+exceed the refund amount.
+
+- **Refused outright** (a 4xx): the attempt is FAILED and the booking is flagged.
+- **Timeout or other unclear error:** the attempt stays PENDING, because the refund may exist.
+
+"Retry refund" on the booking page asks Razorpay first, using `GET /v1/refunds/{id}` (or the payment's refund list
+when no id came back, at least 10 minutes after the attempt). It makes a new attempt only if Razorpay says the current
+one failed or never existed. A pending refund is never retried.
+
+Admins can also "Cancel and refund everyone" for a whole session (100% each).
 In simulated mode the refund is instant and a simulated `refund.processed` event goes through the same processor.

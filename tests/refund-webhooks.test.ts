@@ -1,27 +1,28 @@
 import {
+  attemptsFor,
   cleanup,
   DAY,
   makeConfirmedBooking,
   makeSession,
   makeUser,
   prisma,
+  refundEvent,
   resetDb,
   uniq,
 } from "./helpers";
 import { after, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { RazorpayWebhookPayload } from "../lib/payment-gateway";
 import { processPaymentEvent } from "../lib/payment-processing";
 
 beforeEach(resetDb);
 after(cleanup);
 
-/** A CANCELLED booking with a 50% refund (8791 paise) already sent to the gateway as `refundId`. */
+/** A CANCELLED booking with a 50% refund (8791 paise) and one PENDING attempt, sent as `refundId` (null = no answer yet). */
 async function cancelledWithRefund(refundId: string | null = "rfnd_A1") {
   const u = await makeUser();
   const s = await makeSession(new Date(Date.now() + 7 * DAY));
   const b = await makeConfirmedBooking(u.id, s.id);
-  return prisma.booking.update({
+  const booking = await prisma.booking.update({
     where: { id: b.id },
     data: {
       status: "CANCELLED",
@@ -29,33 +30,12 @@ async function cancelledWithRefund(refundId: string | null = "rfnd_A1") {
       refundPercent: 50,
       refundAmountMinor: 8791,
       refundStatus: "PENDING",
-      razorpayRefundId: refundId,
     },
   });
-}
-
-function refundEvent(
-  type: "refund.processed" | "refund.failed",
-  r: { id: string; paymentId: string; amount: number; receipt?: string | null },
-): RazorpayWebhookPayload {
-  return {
-    entity: "event",
-    event: type,
-    contains: ["refund"],
-    payload: {
-      refund: {
-        entity: {
-          id: r.id,
-          entity: "refund",
-          payment_id: r.paymentId,
-          amount: r.amount,
-          currency: "INR",
-          status: type === "refund.processed" ? "processed" : "failed",
-          receipt: r.receipt ?? null,
-        },
-      },
-    },
-  };
+  const attempt = await prisma.bookingRefund.create({
+    data: { bookingId: b.id, amountMinor: 8791, razorpayRefundId: refundId },
+  });
+  return { ...booking, attempt };
 }
 
 describe("refund webhooks", () => {
@@ -74,6 +54,7 @@ describe("refund webhooks", () => {
     assert.equal(row.refundStatus, "PROCESSED");
     assert.equal(row.status, "CANCELLED");
     assert.equal(row.flaggedForReview, false);
+    assert.equal((await attemptsFor(b.id))[0].status, "PROCESSED");
   });
 
   it("refund.failed marks it FAILED and flags the booking for review", async () => {
@@ -91,6 +72,7 @@ describe("refund webhooks", () => {
     assert.equal(row.refundStatus, "FAILED");
     assert.equal(row.flaggedForReview, true);
     assert.match(row.flagReason ?? "", /failed at the gateway/);
+    assert.equal((await attemptsFor(b.id))[0].status, "FAILED");
   });
 
   it("the same event id twice is a duplicate and changes nothing", async () => {
@@ -143,7 +125,7 @@ describe("refund webhooks", () => {
     assert.match(row.flagReason ?? "", /Refund amount mismatch/);
   });
 
-  it("a webhook that beats our own refund call is matched by payment id + our receipt", async () => {
+  it("a webhook that beats our own refund call is matched by payment id + our receipt (the attempt id)", async () => {
     const b = await cancelledWithRefund(null);
     const r = await processPaymentEvent(
       uniq("evt"),
@@ -151,13 +133,30 @@ describe("refund webhooks", () => {
         id: "rfnd_EARLY",
         paymentId: b.razorpayPaymentId!,
         amount: 8791,
-        receipt: b.id,
+        receipt: b.attempt.id,
       }),
     );
     assert.equal(r.result, "processed");
     const row = await prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
     assert.equal(row.refundStatus, "PROCESSED");
-    assert.equal(row.razorpayRefundId, "rfnd_EARLY");
+    const [attempt] = await attemptsFor(b.id);
+    assert.equal(attempt.razorpayRefundId, "rfnd_EARLY");
+    assert.equal(attempt.status, "PROCESSED");
+  });
+
+  it("a receipt that names an attempt of a DIFFERENT payment is not attached: it is flagged", async () => {
+    const b = await cancelledWithRefund(null);
+    const r = await processPaymentEvent(
+      uniq("evt"),
+      refundEvent("refund.processed", {
+        id: "rfnd_OTHER",
+        paymentId: "pay_someoneelse",
+        amount: 8791,
+        receipt: b.attempt.id,
+      }),
+    );
+    assert.equal(r.result, "flagged");
+    assert.equal((await attemptsFor(b.id))[0].status, "PENDING");
   });
 
   it("a refund made by hand (no receipt) is not attached silently: it is flagged", async () => {

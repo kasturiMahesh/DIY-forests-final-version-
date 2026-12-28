@@ -46,15 +46,27 @@ export async function retryBookingRefund(formData: FormData) {
   const path = `/admin/bookings/${encodeURIComponent(id)}`;
   const r = await retryRefund(id);
   revalidatePath("/admin", "layout");
-  if (r === "sent")
-    back(path, "notice", "Refund sent to the gateway again. Its outcome arrives by webhook.");
-  if (r === "failed")
-    back(path, "error", "The refund failed again. See the flag reason for details.");
-  back(
-    path,
-    "error",
-    "This refund can't be retried (it is not failed, or it was already retried).",
-  );
+  const messages: Record<typeof r, ["notice" | "error", string]> = {
+    sent: ["notice", "A new refund was sent to Razorpay. Its outcome arrives by webhook."],
+    failed: ["error", "Razorpay refused the new refund. See the flag reason for details."],
+    unknown: [
+      "error",
+      "The new refund call did not finish, so it may or may not exist. Check again in 10 minutes.",
+    ],
+    skipped: ["error", "Nothing was sent."],
+    still_pending: [
+      "notice",
+      "The current refund is still pending at Razorpay, so it was not retried. Wait for its outcome.",
+    ],
+    already_processed: ["notice", "The refund has already been processed. Nothing to retry."],
+    could_not_check: [
+      "error",
+      "Could not confirm the refund's state with Razorpay, so it was not retried. Try again later or check the Razorpay dashboard.",
+    ],
+    not_retryable: ["error", "Nothing is left to refund on this booking."],
+  };
+  const [kind, text] = messages[r];
+  back(path, kind, text);
 }
 
 // ---------- Webinar sessions ----------

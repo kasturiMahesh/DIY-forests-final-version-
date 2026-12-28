@@ -114,9 +114,9 @@ model Booking {
   /// 0, 50 or 100 (DB CHECK), from lib/refund-policy.ts at the moment of cancellation.
   refundPercent     Int?
   refundAmountMinor Int?
+  /// Summary of the CURRENT (latest) refund attempt; the attempts themselves are in BookingRefund.
   refundStatus      RefundStatus?
-  /// The gateway's refund id (rfnd_...). Refund webhooks are matched on it.
-  razorpayRefundId  String?       @unique
+  refunds           BookingRefund[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -124,6 +124,28 @@ model Booking {
   // Capacity counting filters by session + status + createdAt.
   @@index([webinarSessionId, status, createdAt])
   @@index([userId])
+}
+
+/// One refund attempt for a cancelled booking. Every attempt is kept: a retry makes a NEW row, never reuses one.
+/// The row id is sent to the gateway as the refund receipt, and webhooks are matched to the exact attempt (by
+/// razorpayRefundId, or by receipt before the id is known), so a late event for an old attempt cannot touch a newer
+/// one. Invariant, checked under the booking row lock whenever an attempt is created: the sum of PENDING +
+/// PROCESSED attempts never exceeds Booking.refundAmountMinor.
+model BookingRefund {
+  id               String       @id @default(cuid())
+  booking          Booking      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  bookingId        String
+  /// The gateway's refund id (rfnd_...); null until the gateway has answered.
+  razorpayRefundId String?      @unique
+  /// Minor units of the booking's currency (> 0, DB CHECK).
+  amountMinor      Int
+  /// PENDING, PROCESSED or FAILED only (DB CHECK). Only ever moves out of PENDING.
+  status           RefundStatus @default(PENDING)
+  failureReason    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([bookingId, createdAt])
 }
 
 model PaymentWebhookEvent {

@@ -101,6 +101,7 @@ export const getBookingDetail = (id: string) =>
       user: { select: { id: true, name: true, email: true } },
       webinarSession: true,
       reviewedBy: { select: { name: true, email: true } },
+      refunds: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
     },
   });
 
