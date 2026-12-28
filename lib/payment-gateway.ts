@@ -1,10 +1,12 @@
 // Payment gateway abstraction. PAYMENT_GATEWAY_MODE selects the implementation:
 //   simulated (default): no network, no keys. Orders are `sim_<id>`; the dev-only "Simulated Payment" screen
 //                        drives the SAME webhook-processing function the real webhook route uses.
-//   razorpay:            Razorpay Test Mode over its REST API (orders, refunds) with real HMAC webhook
-//                        verification. Live Mode keys are refused outright.
+//   razorpay:            Razorpay over its REST API (orders, refunds) with real HMAC webhook verification.
+//                        Test Mode (rzp_test_ keys) unless RAZORPAY_ALLOW_LIVE=true, which then REQUIRES an
+//                        rzp_live_ key (see lib/env-check.ts razorpayKeyProblems; the server will not start
+//                        with a mismatch).
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { isLocalProductionCheck } from "./env-check";
+import { isLocalProductionCheck, razorpayKeyProblems } from "./env-check";
 import type { Currency } from "./pricing";
 
 export type GatewayMode = "simulated" | "razorpay";
@@ -201,20 +203,16 @@ class RazorpayGateway implements PaymentGateway {
     return process.env.RAZORPAY_KEY_ID || undefined;
   }
 
-  /** Test Mode only: live keys are refused outright, and anything that is not an rzp_test_ key is rejected. */
+  /** The keys, checked against RAZORPAY_ALLOW_LIVE (the same rule the startup guard enforces). */
   private credentials() {
-    const keyId = process.env.RAZORPAY_KEY_ID ?? "";
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim() ?? "";
     const keySecret = process.env.RAZORPAY_KEY_SECRET ?? "";
-    if (keyId.startsWith("rzp_live_")) {
+    const [problem] = razorpayKeyProblems({ ...process.env, PAYMENT_GATEWAY_MODE: "razorpay" });
+    if (problem || !keySecret) {
       throw new GatewayError(
         "not_configured",
-        "Razorpay Live Mode keys are not allowed in this project (Test Mode only).",
-      );
-    }
-    if (!keyId.startsWith("rzp_test_") || !keySecret) {
-      throw new GatewayError(
-        "not_configured",
-        "Razorpay is not configured: set RAZORPAY_KEY_ID (rzp_test_...) and RAZORPAY_KEY_SECRET.",
+        "Payments are not configured correctly. Please contact support.",
+        problem ?? "RAZORPAY_KEY_SECRET is not set.",
       );
     }
     return { keyId, keySecret };

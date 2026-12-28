@@ -27,6 +27,49 @@ export function isLocalProductionCheck(env: Env = process.env): boolean {
   return env.LOCAL_PRODUCTION_CHECK === "true" && isLocalhostUrl(siteUrl(env));
 }
 
+export type PaymentModeLabel = "simulated" | "razorpay test" | "razorpay live";
+
+/** Razorpay is used in live mode only when RAZORPAY_ALLOW_LIVE is exactly "true". */
+export const liveRazorpayAllowed = (env: Env = process.env) => env.RAZORPAY_ALLOW_LIVE === "true";
+
+/**
+ * Problems with the Razorpay keys, in ANY environment, whenever PAYMENT_GATEWAY_MODE is "razorpay":
+ * RAZORPAY_ALLOW_LIVE=true needs an rzp_live_ key; without it only an rzp_test_ key is accepted. A mismatch in
+ * either direction refuses to start, so live money can never be taken by accident (or tested by accident).
+ */
+export function razorpayKeyProblems(env: Env = process.env): string[] {
+  if (env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay") return [];
+  const key = env.RAZORPAY_KEY_ID?.trim() ?? "";
+  const live = liveRazorpayAllowed(env);
+  if (
+    env.RAZORPAY_ALLOW_LIVE !== undefined &&
+    !["true", "false"].includes(env.RAZORPAY_ALLOW_LIVE)
+  ) {
+    return [`RAZORPAY_ALLOW_LIVE must be "true" or "false" (got "${env.RAZORPAY_ALLOW_LIVE}").`];
+  }
+  if (!key) return ["RAZORPAY_KEY_ID is not set."];
+  if (live && !key.startsWith("rzp_live_")) {
+    return [
+      "RAZORPAY_ALLOW_LIVE=true but RAZORPAY_KEY_ID is not a live key (rzp_live_...). Use the live key, or remove RAZORPAY_ALLOW_LIVE to stay in Test Mode.",
+    ];
+  }
+  if (!live && key.startsWith("rzp_live_")) {
+    return [
+      'RAZORPAY_KEY_ID is a LIVE key (rzp_live_...) but RAZORPAY_ALLOW_LIVE is not "true". Set RAZORPAY_ALLOW_LIVE=true to take real payments, or use a test key.',
+    ];
+  }
+  if (!live && !key.startsWith("rzp_test_")) {
+    return ["RAZORPAY_KEY_ID must be a test key (rzp_test_...) unless RAZORPAY_ALLOW_LIVE=true."];
+  }
+  return [];
+}
+
+/** Which payment mode is active, for the one startup log line. Never includes a key. */
+export function paymentModeLabel(env: Env = process.env): PaymentModeLabel {
+  if (env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay") return "simulated";
+  return liveRazorpayAllowed(env) ? "razorpay live" : "razorpay test";
+}
+
 /**
  * Every problem with a production configuration, as plain sentences (empty when it is fine, and always empty
  * outside production). Never includes a secret's value.
@@ -78,6 +121,12 @@ export function productionEnvProblems(env: Env = process.env): string[] {
         `(got ${mode ? `"${mode}"` : "nothing"}). The simulated gateway skips webhook signature checks.`,
     );
   }
+  if (mode === "razorpay") {
+    if (!env.RAZORPAY_KEY_SECRET) problems.push("RAZORPAY_KEY_SECRET is not set.");
+    if (!env.RAZORPAY_WEBHOOK_SECRET) {
+      problems.push("RAZORPAY_WEBHOOK_SECRET is not set (every webhook would be rejected).");
+    }
+  }
 
   // Email: Amazon SES in production (file output would silently drop every customer email).
   const transport = env.EMAIL_TRANSPORT?.trim().toLowerCase();
@@ -97,9 +146,12 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   return problems;
 }
 
-/** Throws one error listing every problem. */
+/**
+ * Throws one error listing every problem: the production rules (production only) plus the Razorpay key rules
+ * (any environment, whenever Razorpay is the gateway).
+ */
 export function assertProductionEnv(env: Env = process.env): void {
-  const problems = productionEnvProblems(env);
+  const problems = [...productionEnvProblems(env), ...razorpayKeyProblems(env)];
   if (problems.length) {
     throw new Error(
       `Refusing to start: the production configuration is not valid.\n  - ${problems.join("\n  - ")}`,

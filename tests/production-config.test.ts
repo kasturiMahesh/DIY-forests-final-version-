@@ -1,7 +1,13 @@
 import "./env";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isLocalProductionCheck, productionEnvProblems } from "../lib/env-check";
+import {
+  assertProductionEnv,
+  isLocalProductionCheck,
+  paymentModeLabel,
+  productionEnvProblems,
+  razorpayKeyProblems,
+} from "../lib/env-check";
 import { ipFromForwardedFor, trustedProxyHops } from "../lib/request-ip";
 
 /** A complete, valid production environment. Tests change one thing at a time. */
@@ -38,6 +44,8 @@ describe("production startup guard", () => {
     ["file email", { EMAIL_TRANSPORT: "file" }, /EMAIL_TRANSPORT/],
     ["no email transport", { EMAIL_TRANSPORT: undefined }, /EMAIL_TRANSPORT/],
     ["no sender", { EMAIL_FROM: undefined }, /EMAIL_FROM/],
+    ["no webhook secret", { RAZORPAY_WEBHOOK_SECRET: undefined }, /RAZORPAY_WEBHOOK_SECRET/],
+    ["no key secret", { RAZORPAY_KEY_SECRET: undefined }, /RAZORPAY_KEY_SECRET/],
   ] as const) {
     it(`refuses: ${what}`, () => {
       const problems = productionEnvProblems({ ...good(), ...change });
@@ -70,6 +78,51 @@ describe("production startup guard", () => {
   it("never puts a secret's value in a message", () => {
     const problems = productionEnvProblems({ ...good(), NEXTAUTH_SECRET: "tooShortSecretValue" });
     assert.ok(!problems.join(" ").includes("tooShortSecretValue"));
+  });
+});
+
+describe("Razorpay live switch (any environment)", () => {
+  const rz = (key: string, allowLive?: string): NodeJS.ProcessEnv => ({
+    NODE_ENV: "development",
+    PAYMENT_GATEWAY_MODE: "razorpay",
+    RAZORPAY_KEY_ID: key,
+    ...(allowLive === undefined ? {} : { RAZORPAY_ALLOW_LIVE: allowLive }),
+  });
+
+  it("test key without the switch: fine (razorpay test)", () => {
+    assert.deepEqual(razorpayKeyProblems(rz("rzp_test_abc")), []);
+    assert.equal(paymentModeLabel(rz("rzp_test_abc")), "razorpay test");
+  });
+
+  it("live key with the switch: fine (razorpay live)", () => {
+    assert.deepEqual(razorpayKeyProblems(rz("rzp_live_abc", "true")), []);
+    assert.equal(paymentModeLabel(rz("rzp_live_abc", "true")), "razorpay live");
+  });
+
+  it("live key WITHOUT the switch refuses to start, even in development", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_live_abc"))[0], /LIVE key/);
+    assert.throws(() => assertProductionEnv(rz("rzp_live_abc", "false")), /RAZORPAY_ALLOW_LIVE/);
+  });
+
+  it("switch on with a TEST key refuses to start", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_test_abc", "true"))[0], /not a live key/);
+  });
+
+  it("a malformed switch value is refused; simulated mode ignores the keys", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_test_abc", "yes"))[0], /"true" or "false"/);
+    assert.deepEqual(
+      razorpayKeyProblems({ NODE_ENV: "development", RAZORPAY_KEY_ID: "rzp_live_abc" }),
+      [],
+    );
+    assert.equal(paymentModeLabel({ NODE_ENV: "development" }), "simulated");
+  });
+
+  it("messages never contain the key", () => {
+    const all = [
+      ...razorpayKeyProblems(rz("rzp_live_SECRETISH")),
+      ...razorpayKeyProblems(rz("rzp_test_SECRETISH", "true")),
+    ].join(" ");
+    assert.ok(!all.includes("SECRETISH"));
   });
 });
 

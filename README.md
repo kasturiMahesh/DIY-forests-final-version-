@@ -80,8 +80,10 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
    RAZORPAY_WEBHOOK_SECRET="<any long random string; you enter the same one in the dashboard>"
    ```
 
-   Live keys (`rzp_live_`) are refused. In production `PAYMENT_GATEWAY_MODE` must be `razorpay` or the server will
-   not start.
+   Live keys (`rzp_live_`) are accepted only with `RAZORPAY_ALLOW_LIVE="true"`, and that switch then requires a
+   live key: a mismatch either way stops the server from starting. The server logs the active mode once at startup
+   (`payments: simulated | razorpay test | razorpay live`). In production `PAYMENT_GATEWAY_MODE` must be `razorpay`
+   or the server will not start.
 
 2. Restart `npm run dev`. Checkout now opens the real Razorpay popup instead of the simulated screen.
 3. **Webhooks need a public URL.** Razorpay cannot reach `localhost`, so run a tunnel to port 3000, for example
