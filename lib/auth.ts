@@ -38,6 +38,10 @@ const DUMMY_HASH_PROMISE = hashPassword("not-a-real-password");
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
+  // Behind the load balancer (TLS ends there): trust its Host / X-Forwarded-* headers when AUTH_TRUST_HOST is
+  // "true" (required in production by lib/env-check.ts), and always mark cookies Secure in production.
+  trustHost: process.env.AUTH_TRUST_HOST === "true" ? true : undefined,
+  useSecureCookies: process.env.NODE_ENV === "production",
   pages: { signIn: "/account/sign-in" }, // our own page replaces the Auth.js default
   providers: [
     Credentials({

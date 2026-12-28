@@ -4,6 +4,7 @@
 //   razorpay:            Razorpay Test Mode over its REST API (orders, refunds) with real HMAC webhook
 //                        verification. Live Mode keys are refused outright.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isLocalProductionCheck } from "./env-check";
 import type { Currency } from "./pricing";
 
 export type GatewayMode = "simulated" | "razorpay";
@@ -108,10 +109,12 @@ export interface PaymentGateway {
 
 /** Throws on an unknown value: a typo must not silently fall back to a different mode. */
 export function getGatewayMode(): GatewayMode {
-  // Defence in depth behind lib/env-check.ts: production never runs the simulated gateway.
+  // Defence in depth behind lib/env-check.ts: production never runs the simulated gateway (except the
+  // documented LOCAL_PRODUCTION_CHECK on a localhost URL).
   if (
     process.env.NODE_ENV === "production" &&
-    process.env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay"
+    process.env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay" &&
+    !isLocalProductionCheck()
   ) {
     throw new Error(`PAYMENT_GATEWAY_MODE must be "razorpay" in production`);
   }
