@@ -41,6 +41,7 @@ model User {
   totpLastStep      Int?
   recoveryCodes     AdminRecoveryCode[]
   adminSignIns      AdminSignIn[]
+  adminActions      AdminAuditLog[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 }
@@ -331,4 +332,39 @@ model AdminSignIn {
   verifiedAt DateTime?
 
   @@index([userId, createdAt])
+}
+
+enum AdminAction {
+  SIGN_IN
+  TWO_FACTOR_SETUP
+  TWO_FACTOR_RESET
+  ADMIN_REMOVED
+  REFUND_RETRY
+  SESSION_CREATE
+  SESSION_UPDATE
+  SESSION_STATUS
+  SESSION_CANCEL_REFUND_ALL
+  SUPPORT_STATUS
+  BOOKING_REVIEWED
+  EVENT_REVIEWED
+}
+
+/// What admins did, and when (lib/admin-audit.ts; read-only page: Admin -> Activity). Append-only. The ids are plain
+/// columns (no foreign keys), so an entry survives the deletion of what it is about. Never a secret or a code.
+model AdminAuditLog {
+  id               String      @id @default(cuid())
+  createdAt        DateTime    @default(now())
+  /// The admin who did it; null for the command-line scripts (admin:remove, admin:reset-2fa).
+  actorId          String?
+  actor            User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// The actor's email when it happened (or "command line").
+  actorEmail       String
+  action           AdminAction
+  bookingId        String?
+  webinarSessionId String?
+  supportRequestId String?
+  /// Short plain-text details, e.g. the result of a refund retry or the new status.
+  detail           String?
+
+  @@index([createdAt])
 }

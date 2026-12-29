@@ -10,6 +10,7 @@ const ITEMS = [
   { href: "/admin/video-analytics", label: "Video Analytics" },
   { href: "/admin/webinar-sessions", label: "Manage Webinar Sessions" },
   { href: "/admin/support", label: "Help & Support" },
+  { href: "/admin/activity", label: "Activity" },
 ];
 
 /** `newSupport`: count of NEW support requests, shown next to Help & Support (from the layout, per request). */

@@ -506,6 +506,11 @@ Exit code `0` means it was reset; `1` means nothing was changed (no such account
 secret or code. Locally: `ADMIN_EMAIL=... npm run admin:reset-2fa`. `npm run admin:list` shows each admin's
 two-step sign-in as `on` or `off`.
 
+**Audit trail.** Admin sign-ins, refund retries, session creation, edits, closing and cancellation (with or without
+refunds), support status changes, "mark reviewed", and the `admin:remove` / `admin:reset-2fa` scripts each add a
+row to `AdminAuditLog` (who, what, which booking / session / support request, when). The latest 200 are on the
+read-only **Admin → Activity** page. Entries are never edited or deleted by the app, and hold no secrets or codes.
+
 ## Rollback
 
 Every deployed image stays in ECR under its commit tag, so rolling back is deploying an older tag:

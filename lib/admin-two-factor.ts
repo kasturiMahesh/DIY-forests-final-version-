@@ -9,6 +9,7 @@
 // - Attempts are rate-limited per account. Codes and secrets are never logged.
 import { createHash, randomInt } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import { auditInTx, recordAdminAction } from "./admin-audit";
 import { prisma as defaultDb } from "./prisma";
 import { allow as defaultAllow, type AllowFn } from "./rate-limit";
 import { generateTotpSecret, matchTotp, normaliseTotpInput, otpauthUri } from "./totp";
@@ -179,7 +180,7 @@ export async function confirmSetup(
     return TOO_MANY;
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { totpSecretEnc: true, totpEnabledAt: true, totpLastStep: true },
+    select: { email: true, totpSecretEnc: true, totpEnabledAt: true, totpLastStep: true },
   });
   if (user.totpEnabledAt) {
     return {
@@ -211,6 +212,17 @@ export async function confirmSetup(
       data: codes.map((c) => ({ userId, codeHash: hashRecoveryCode(c) })),
     });
     await tx.adminSignIn.update({ where: { id: signInId }, data: { verifiedAt: now } });
+    const actor = { id: userId, email: user.email };
+    await auditInTx(tx, {
+      actor,
+      action: "TWO_FACTOR_SETUP",
+      detail: `Authenticator added; ${RECOVERY_CODE_COUNT} recovery codes issued`,
+    });
+    await auditInTx(tx, {
+      actor,
+      action: "SIGN_IN",
+      detail: "Password and authenticator code (first setup)",
+    });
     return true;
   });
   if (!enabled)
@@ -236,7 +248,7 @@ export async function verifySecondStep(
     return TOO_MANY;
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { totpSecretEnc: true, totpEnabledAt: true, totpLastStep: true },
+    select: { email: true, totpSecretEnc: true, totpEnabledAt: true, totpLastStep: true },
   });
   if (!user.totpEnabledAt || !user.totpSecretEnc) {
     return {
@@ -271,7 +283,19 @@ export async function verifySecondStep(
     method = "recovery";
   }
   await db.adminSignIn.update({ where: { id: signInId }, data: { verifiedAt: now } });
-  return { ok: true, method, recoveryCodesLeft: await left() };
+  const recoveryCodesLeft = await left();
+  await recordAdminAction(
+    {
+      actor: { id: userId, email: user.email },
+      action: "SIGN_IN",
+      detail:
+        method === "totp"
+          ? "Password and authenticator code"
+          : `Password and a recovery code (${recoveryCodesLeft} left)`,
+    },
+    db,
+  );
+  return { ok: true, method, recoveryCodesLeft };
 }
 
 export type ResetResult =
@@ -307,6 +331,11 @@ export async function resetTwoFactor(email: string, d?: TwoFactorDeps): Promise<
     });
     await tx.adminRecoveryCode.deleteMany({ where: { userId: user.id } });
     await tx.adminSignIn.deleteMany({ where: { userId: user.id } });
+    await auditInTx(tx, {
+      actor: null,
+      action: "TWO_FACTOR_RESET",
+      detail: `${email}: authenticator and recovery codes forgotten; all sessions signed out (npm run admin:reset-2fa)`,
+    });
     return { action: "reset", email, wasEnabled: !!user.totpEnabledAt };
   });
 }

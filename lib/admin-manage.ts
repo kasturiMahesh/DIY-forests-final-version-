@@ -2,6 +2,7 @@
 // ways to change who is an admin: there is no web page or API for it. Nothing here reads or prints a secret.
 import type { PrismaClient } from "@prisma/client";
 import { ADMIN_EMAIL_RE } from "./admin-account";
+import { auditInTx } from "./admin-audit";
 
 export interface AdminListing {
   email: string;
@@ -97,6 +98,11 @@ export async function removeAdmin(
     await tx.user.update({
       where: { id: target.id },
       data: { role: "CUSTOMER", passwordChangedAt: now },
+    });
+    await auditInTx(tx, {
+      actor: null,
+      action: "ADMIN_REMOVED",
+      detail: `${email} is now a customer account; all sessions signed out (npm run admin:remove)`,
     });
     return { action: "removed", email, remaining: admins.length - 1 };
   });

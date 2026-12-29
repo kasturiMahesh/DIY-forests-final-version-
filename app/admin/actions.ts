@@ -2,10 +2,12 @@
 
 // Admin mutations. EVERY action starts with requireAdminAction(): a server action is a public POST endpoint,
 // so it must verify the caller itself and never rely on the page that rendered the form.
+// Every action that changes something also writes an AdminAuditLog entry (lib/admin-audit.ts; Admin -> Activity).
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireAdminAction } from "@/lib/admin";
+import { auditInTx, recordAdminAction } from "@/lib/admin-audit";
 import { heldSeatsWhere } from "@/lib/booking-service";
 import { cancelSessionBookings, retryRefund, sendSessionRefunds } from "@/lib/cancellation";
 import { prisma } from "@/lib/prisma";
@@ -20,10 +22,11 @@ export async function markBookingReviewed(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const returnTo = String(formData.get("returnTo") ?? "/admin/bookings");
   const safeReturn = returnTo.startsWith("/admin/") ? returnTo : "/admin/bookings";
-  await prisma.booking.updateMany({
+  const r = await prisma.booking.updateMany({
     where: { id, flaggedForReview: true },
     data: { flaggedForReview: false, reviewedAt: new Date(), reviewedByUserId: admin.id },
   });
+  if (r.count) await recordAdminAction({ actor: admin, action: "BOOKING_REVIEWED", bookingId: id });
   revalidatePath("/admin", "layout");
   redirect(safeReturn);
 }
@@ -31,10 +34,22 @@ export async function markBookingReviewed(formData: FormData) {
 export async function markEventReviewed(formData: FormData) {
   const admin = await requireAdminAction();
   const id = String(formData.get("id") ?? "");
-  await prisma.paymentWebhookEvent.updateMany({
+  const event = await prisma.paymentWebhookEvent.findUnique({
+    where: { id },
+    select: { razorpayEventId: true, bookingId: true },
+  });
+  const r = await prisma.paymentWebhookEvent.updateMany({
     where: { id, flaggedForReview: true },
     data: { flaggedForReview: false, reviewedAt: new Date(), reviewedByUserId: admin.id },
   });
+  if (r.count && event) {
+    await recordAdminAction({
+      actor: admin,
+      action: "EVENT_REVIEWED",
+      bookingId: event.bookingId,
+      detail: `Razorpay event ${event.razorpayEventId}`,
+    });
+  }
   revalidatePath("/admin", "layout");
   redirect("/admin/bookings#orphans");
 }
@@ -42,10 +57,16 @@ export async function markEventReviewed(formData: FormData) {
 // ---------- Refunds ----------
 
 export async function retryBookingRefund(formData: FormData) {
-  await requireAdminAction();
+  const admin = await requireAdminAction();
   const id = String(formData.get("id") ?? "");
   const path = `/admin/bookings/${encodeURIComponent(id)}`;
   const r = await retryRefund(id);
+  await recordAdminAction({
+    actor: admin,
+    action: "REFUND_RETRY",
+    bookingId: id,
+    detail: `Result: ${r.replace(/_/g, " ")}`,
+  });
   revalidatePath("/admin", "layout");
   const messages: Record<typeof r, ["notice" | "error", string]> = {
     sent: ["notice", "A new refund was sent to Razorpay. Its outcome arrives by webhook."],
@@ -117,12 +138,25 @@ function parseSessionForm(fd: FormData, path: string): Parsed {
   };
 }
 
+/** "Title" · starts 2027-01-10 18:30 UTC · 40 seats · INR 149.00 / USD 9.99 (for the audit log). */
+const sessionSummary = (p: Parsed) =>
+  `"${p.title}" · starts ${p.startsAt.toISOString().slice(0, 16).replace("T", " ")} UTC · ${p.capacity} seats · INR ${(p.pricePaise / 100).toFixed(2)} / USD ${(p.priceUsdCents / 100).toFixed(2)}`;
+
 export async function createSession(formData: FormData) {
-  await requireAdminAction();
+  const admin = await requireAdminAction();
   const p = parseSessionForm(formData, SESSIONS);
   if (p.startsAt.getTime() <= Date.now())
     back(SESSIONS, "error", "The start time must be in the future.");
-  await prisma.webinarSession.create({ data: { ...p, status: "UPCOMING" } });
+  const created = await prisma.webinarSession.create({
+    data: { ...p, status: "UPCOMING" },
+    select: { id: true },
+  });
+  await recordAdminAction({
+    actor: admin,
+    action: "SESSION_CREATE",
+    webinarSessionId: created.id,
+    detail: sessionSummary(p),
+  });
   revalidatePath(SESSIONS);
   back(
     SESSIONS,
@@ -132,7 +166,7 @@ export async function createSession(formData: FormData) {
 }
 
 export async function updateSession(formData: FormData) {
-  await requireAdminAction();
+  const admin = await requireAdminAction();
   const id = String(formData.get("id") ?? "");
   const path = `${SESSIONS}/${encodeURIComponent(id)}`;
   const p = parseSessionForm(formData, path);
@@ -147,6 +181,12 @@ export async function updateSession(formData: FormData) {
     if (p.capacity < held) return { tooSmall: held } as const;
     // Price changes only affect FUTURE bookings: existing ones keep their immutable snapshot (DB trigger).
     await tx.webinarSession.update({ where: { id }, data: p });
+    await auditInTx(tx, {
+      actor: admin,
+      action: "SESSION_UPDATE",
+      webinarSessionId: id,
+      detail: `Now ${sessionSummary(p)}`,
+    });
     return "ok" as const;
   });
   if (result === "missing") back(SESSIONS, "error", "Session not found.");
@@ -162,7 +202,7 @@ export async function updateSession(formData: FormData) {
 }
 
 export async function setSessionStatus(formData: FormData) {
-  await requireAdminAction();
+  const admin = await requireAdminAction();
   const id = String(formData.get("id") ?? "");
   const to = String(formData.get("to") ?? "");
   if (to !== "CLOSED" && to !== "CANCELLED") back(SESSIONS, "error", "Invalid status.");
@@ -170,6 +210,14 @@ export async function setSessionStatus(formData: FormData) {
     where: { id, status: "UPCOMING" },
     data: { status: to as "CLOSED" | "CANCELLED" },
   });
+  if (r.count) {
+    await recordAdminAction({
+      actor: admin,
+      action: "SESSION_STATUS",
+      webinarSessionId: id,
+      detail: to === "CANCELLED" ? "Cancelled without refunds" : "Closed to new bookings",
+    });
+  }
   revalidatePath(SESSIONS);
   if (!r.count) back(SESSIONS, "error", "Only an UPCOMING session can be closed or cancelled.");
   back(
@@ -182,7 +230,7 @@ export async function setSessionStatus(formData: FormData) {
 }
 
 export async function cancelSessionAndRefundAll(formData: FormData) {
-  await requireAdminAction();
+  const admin = await requireAdminAction();
   const id = String(formData.get("id") ?? "");
   if (formData.get("confirm") !== "yes") {
     back(SESSIONS, "error", "Tick the confirmation box to cancel the session and refund everyone.");
@@ -193,6 +241,12 @@ export async function cancelSessionAndRefundAll(formData: FormData) {
   revalidatePath("/admin", "layout");
   if (!r.ok) return back(SESSIONS, "error", r.message);
   const work = r.work;
+  await recordAdminAction({
+    actor: admin,
+    action: "SESSION_CANCEL_REFUND_ALL",
+    webinarSessionId: id,
+    detail: `${work.bookingIds.length} confirmed booking(s) cancelled at 100%; refunds sent in the background`,
+  });
   after(async () => {
     try {
       await sendSessionRefunds(work);
@@ -225,6 +279,14 @@ export async function setSupportRequestStatus(formData: FormData) {
         ? { status: "RESOLVED", resolvedAt: new Date(), resolvedByUserId: admin.id }
         : { status: "IN_PROGRESS", resolvedAt: null, resolvedByUserId: null },
   });
+  if (r.count) {
+    await recordAdminAction({
+      actor: admin,
+      action: "SUPPORT_STATUS",
+      supportRequestId: id,
+      detail: to === "RESOLVED" ? "Resolved" : "In progress",
+    });
+  }
   revalidatePath("/admin", "layout");
   if (!r.count) back("/admin/support", "error", "Support request not found.");
   back(path, "notice", to === "RESOLVED" ? "Marked as resolved." : "Marked as in progress.");

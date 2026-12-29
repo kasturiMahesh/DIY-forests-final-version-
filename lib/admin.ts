@@ -29,7 +29,16 @@ export type AdminLookup =
 
 /** Who is asking: nobody, a signed-in non-admin, an admin before the second step, or a verified admin. Never throws. */
 export async function lookupAdmin(): Promise<AdminLookup> {
+  if (testSession !== undefined) return adminLookupFor(testSession);
   return adminLookupFor(await auth());
+}
+
+// Tests only (like setEmailTransportForTests): the session the admin gate sees, so server actions can be called
+// directly. Refused in production.
+let testSession: Session | null | undefined;
+export function setAdminSessionForTests(session: Session | null | undefined) {
+  if (process.env.NODE_ENV === "production") throw new Error("Not available in production.");
+  testSession = session;
 }
 
 /** lookupAdmin() for a given session (exported for tests). */
