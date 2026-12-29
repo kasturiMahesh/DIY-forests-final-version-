@@ -15,6 +15,7 @@ import { heldSeatsWhere, HOLD_MINUTES } from "./booking-service";
 import { sendBookingConfirmation } from "./email";
 import type { RazorpayWebhookPayload } from "./payment-gateway";
 import { prisma } from "./prisma";
+import type { StepTimer } from "./step-timer";
 
 export type PaymentEventResult =
   | {
@@ -101,11 +102,13 @@ const isEventIdConflict = (err: unknown) =>
 /**
  * @param eventId  the gateway's unique id for this delivery (X-Razorpay-Event-Id); the idempotency key
  * @param payload  the event body in Razorpay's webhook shape
+ * @param steps    optional: books the time of each step (begin, limits, insert, apply, email) for the log
  */
 export async function processPaymentEvent(
   eventId: string,
   payload: RazorpayWebhookPayload,
   now: Date = new Date(),
+  steps?: StepTimer,
 ): Promise<PaymentEventResult> {
   let confirmedBookingId: string | null = null;
   let outcome: PaymentEventResult;
@@ -113,8 +116,10 @@ export async function processPaymentEvent(
   try {
     outcome = await prisma.$transaction(
       async (tx): Promise<PaymentEventResult> => {
+        steps?.mark("begin");
         // Fail fast instead of queueing behind another transaction (SET LOCAL: this transaction only).
         await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${PROCESS_LOCK_TIMEOUT_MS}ms`}, true), set_config('statement_timeout', ${`${PROCESS_STATEMENT_TIMEOUT_MS}ms`}, true)`;
+        steps?.mark("limits");
 
         // Idempotency: the unique insert is the first statement. A second delivery of the same event id
         // (even a concurrent one) hits P2002 and is skipped; the event row and the booking change commit
@@ -126,6 +131,7 @@ export async function processPaymentEvent(
             payload: payload as unknown as Prisma.InputJsonValue,
           },
         });
+        steps?.mark("insert");
 
         const record = (data: { bookingId?: string; flagReason?: string }) =>
           tx.paymentWebhookEvent.update({
@@ -426,7 +432,9 @@ export async function processPaymentEvent(
       },
       { maxWait: PROCESS_MAX_WAIT_MS, timeout: PROCESS_TIMEOUT_MS },
     );
+    steps?.mark("apply");
   } catch (err) {
+    steps?.mark("apply");
     if (isEventIdConflict(err)) return { result: "duplicate" };
     throw err;
   }
@@ -461,5 +469,6 @@ export async function processPaymentEvent(
     ]);
     clearTimeout(timer);
   }
+  steps?.mark("email");
   return outcome;
 }

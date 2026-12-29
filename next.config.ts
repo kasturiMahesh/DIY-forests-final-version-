@@ -45,6 +45,10 @@ const nextConfig: NextConfig = {
   // Lets server code call forbidden() to answer a real HTTP 403 (used by the admin area for non-admins).
   experimental: { authInterrupts: true },
   poweredByHeader: false,
+  // Development only (`next dev` compiles each route on first use). By default it throws a compiled route away
+  // after 60 s unused, or once 5 other routes were used since, so a Razorpay webhook (minutes apart) or the
+  // header's /api/auth/session nearly always waited 3-19 s for a fresh compile first. Keep them for 8 hours.
+  onDemandEntries: { maxInactiveAge: 8 * 60 * 60 * 1000, pagesBufferLength: 100 },
   async headers() {
     return [
       // Every response. (The reset-password rule below comes later, so its Referrer-Policy wins there.)

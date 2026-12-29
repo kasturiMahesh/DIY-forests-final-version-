@@ -1,5 +1,16 @@
 // Webhook races and hangs (fix/webhook-hang). Every case must answer quickly with exactly one confirmation.
-import { cleanup, DAY, emails, makeSession, makeUser, prisma, resetDb, uniq } from "./helpers";
+import {
+  cleanup,
+  DAY,
+  emails,
+  makeConfirmedBooking,
+  makeSession,
+  makeUser,
+  prisma,
+  refundEvent,
+  resetDb,
+  uniq,
+} from "./helpers";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -251,4 +262,95 @@ describe("webhook never hangs", () => {
       );
     },
   );
+});
+
+describe("webhook speed (fix/test-round-1)", () => {
+  /** Runs fn while capturing console.log lines that start with "[webhook]". */
+  async function webhookLogs<T>(fn: () => Promise<T>) {
+    const lines: string[] = [];
+    const original = console.log;
+    console.log = (...args: unknown[]) => {
+      const line = args.map(String).join(" ");
+      if (line.startsWith("[webhook]")) lines.push(line);
+      else original(...args);
+    };
+    try {
+      return { value: await fn(), lines };
+    } finally {
+      console.log = original;
+    }
+  }
+
+  it("captured, failed, refund.processed and a duplicate each answer well under 1 s, with per-step times logged", async () => {
+    // The server opens the pool at startup (instrumentation-node.ts); do the same so this measures warm requests.
+    await prisma.$connect();
+    await prisma.$transaction(async (tx) => tx.$queryRaw`SELECT 1`);
+
+    const paid = await pendingBooking();
+    const failed = await pendingBooking();
+    const u = await makeUser();
+    const s = await makeSession(new Date(Date.now() + 7 * DAY));
+    const refunded = await makeConfirmedBooking(u.id, s.id);
+    await prisma.booking.update({
+      where: { id: refunded.id },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        refundPercent: 50,
+        refundAmountMinor: 8791,
+        refundStatus: "PENDING",
+      },
+    });
+    const refundId = id("rfnd_");
+    await prisma.bookingRefund.create({
+      data: { bookingId: refunded.id, amountMinor: 8791, razorpayRefundId: refundId },
+    });
+
+    const capturedId = id("evt_");
+    const { value: results, lines } = await webhookLogs(async () => [
+      await deliver(capturedId, event("payment.captured", paid.orderId, paid.paymentId)),
+      await deliver(id("evt_"), event("payment.failed", failed.orderId, failed.paymentId)),
+      await deliver(
+        id("evt_"),
+        refundEvent("refund.processed", {
+          id: refundId,
+          paymentId: refunded.razorpayPaymentId!,
+          amount: 8791,
+        }),
+      ),
+      await deliver(capturedId, event("payment.captured", paid.orderId, paid.paymentId)),
+    ]);
+
+    assert.deepEqual(
+      results.map((r) => [r.status, r.body.result]),
+      [
+        [200, "processed"],
+        [200, "processed"],
+        [200, "processed"],
+        [200, "duplicate"],
+      ],
+    );
+    for (const r of results) assert.ok(r.ms < 1000, `answered in ${r.ms} ms`);
+    assert.equal(
+      (await prisma.booking.findUniqueOrThrow({ where: { id: failed.booking.id } })).status,
+      "FAILED",
+    );
+    assert.equal(
+      (await prisma.booking.findUniqueOrThrow({ where: { id: refunded.id } })).refundStatus,
+      "PROCESSED",
+    );
+
+    // One line per delivery, with the time of every step.
+    assert.equal(lines.length, 4, lines.join("\n"));
+    for (const line of lines.slice(0, 3)) {
+      assert.match(
+        line,
+        /: processed in \d+ ms \(read \d+, verify \d+, parse \d+, begin \d+, limits \d+, insert \d+, apply \d+, email \d+ ms\)$/,
+      );
+    }
+    assert.match(
+      lines[3],
+      /: duplicate in \d+ ms \(read \d+, verify \d+, parse \d+, begin \d+, limits \d+, apply \d+ ms\)$/,
+    );
+  });
 });

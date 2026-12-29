@@ -25,6 +25,18 @@ export async function registerNode() {
     );
   }
 
+  // `next dev` only: compile the webhook and session routes now, so the first Razorpay webhook (and the header's
+  // first session check) after a restart does not wait several seconds for a compile. GET on the webhook route
+  // just answers 405. Production builds have everything compiled already, so this never runs there.
+  if (process.env.NODE_ENV === "development") {
+    const base = `http://127.0.0.1:${process.env.PORT ?? 3000}`;
+    setTimeout(() => {
+      for (const path of ["/api/webhooks/razorpay", "/api/auth/session"]) {
+        fetch(base + path).catch(() => {});
+      }
+    }, 3_000).unref();
+  }
+
   // Stuck refund attempts (no gateway id after 10 minutes, e.g. the server stopped mid-refund): once now, then
   // every 10 minutes. Not awaited, so startup never waits on the gateway. The sweep takes a PostgreSQL advisory
   // lock, so with several containers only one sweeps at a time; `running` stops overlap within this process.

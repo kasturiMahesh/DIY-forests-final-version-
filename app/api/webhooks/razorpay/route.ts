@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { getPaymentGateway, type RazorpayWebhookPayload } from "@/lib/payment-gateway";
 import { processPaymentEvent, WEBHOOK_DEADLINE_MS } from "@/lib/payment-processing";
+import { StepTimer } from "@/lib/step-timer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,18 +15,18 @@ export const dynamic = "force-dynamic";
 class DeadlineError extends Error {}
 
 export async function POST(request: Request) {
-  const started = Date.now();
+  const steps = new StepTimer();
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new DeadlineError()), WEBHOOK_DEADLINE_MS);
   });
   const eventIdHeader = request.headers.get("x-razorpay-event-id")?.trim().slice(0, 200) ?? "none";
   try {
-    return await Promise.race([handle(request, started), deadline]);
+    return await Promise.race([handle(request, steps), deadline]);
   } catch (err) {
     if (err instanceof DeadlineError) {
       console.error(
-        `[webhook] ${eventIdHeader}: no answer within ${WEBHOOK_DEADLINE_MS} ms; replying 500 so Razorpay retries`,
+        `[webhook] ${eventIdHeader}: no answer within ${WEBHOOK_DEADLINE_MS} ms (${steps.summary()}); replying 500 so Razorpay retries`,
       );
     } else {
       console.error(`[webhook] ${eventIdHeader}: processing failed`, err);
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
   }
 }
 
-async function handle(request: Request, started: number): Promise<Response> {
+async function handle(request: Request, steps: StepTimer): Promise<Response> {
   let gateway;
   try {
     gateway = getPaymentGateway();
@@ -46,7 +47,13 @@ async function handle(request: Request, started: number): Promise<Response> {
 
   // Read the body exactly as sent: the signature is computed over these bytes, so never re-serialise.
   const rawBody = await request.text();
-  if (!gateway.verifyWebhookSignature(rawBody, request.headers.get("x-razorpay-signature"))) {
+  steps.mark("read");
+  const signed = gateway.verifyWebhookSignature(
+    rawBody,
+    request.headers.get("x-razorpay-signature"),
+  );
+  steps.mark("verify");
+  if (!signed) {
     return NextResponse.json({ ok: false, error: "Invalid signature." }, { status: 400 });
   }
 
@@ -62,12 +69,14 @@ async function handle(request: Request, started: number): Promise<Response> {
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid payload." }, { status: 400 });
   }
+  steps.mark("parse");
 
   // 2xx for every handled outcome (processed / duplicate / ignored / flagged) so the gateway stops retrying.
   // An unexpected failure (including a database time limit) throws: POST answers 500 and the gateway redelivers.
-  const result = await processPaymentEvent(eventId, payload);
+  // Per-step times (read, verify, parse, then begin / limits / insert / apply / email inside processPaymentEvent).
+  const result = await processPaymentEvent(eventId, payload, undefined, steps);
   console.log(
-    `[webhook] ${eventId} ${payload.event}: ${result.result}${"reason" in result ? ` (${result.reason})` : ""} in ${Date.now() - started} ms`,
+    `[webhook] ${eventId} ${payload.event}: ${result.result}${"reason" in result ? ` (${result.reason})` : ""} in ${steps.totalMs} ms (${steps.summary()})`,
   );
   return NextResponse.json({ ok: true, ...result });
 }
