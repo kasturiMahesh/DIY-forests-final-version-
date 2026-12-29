@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Session } from "next-auth";
 import { AuthProvider } from "./AuthProvider";
 import { UIProvider } from "@/lib/ui-context";
 import { BackToTop } from "./BackToTop";
@@ -8,10 +9,21 @@ import { Header } from "./Header";
 import { ModalHost } from "./ModalHost";
 import { Toast } from "./Toast";
 
-/** Shared page chrome: header + footer + cart drawer, modals, toast and back-to-top. */
-export function SiteShell({ children }: { children: ReactNode }) {
+/**
+ * Shared page chrome: header + footer + cart drawer, modals, toast and back-to-top.
+ *
+ * A page that already called auth() passes the result as `session` (null when signed out), so the header shows the
+ * right account menu straight away. Static pages leave it out and the header asks /api/auth/session after load.
+ */
+export function SiteShell({
+  children,
+  session,
+}: {
+  children: ReactNode;
+  session?: Session | null;
+}) {
   return (
-    <AuthProvider>
+    <AuthProvider session={session}>
       <UIProvider>
         <Header />
         {children}

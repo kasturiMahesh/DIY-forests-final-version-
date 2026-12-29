@@ -21,7 +21,7 @@ export default async function ChangePasswordPage() {
       ? { href: ADMIN_PATH, label: "Back to the admin portal" }
       : { href: BOOKINGS_PATH, label: "Go to my bookings" };
   return (
-    <SiteShell>
+    <SiteShell session={session}>
       <main id="top" className="auth">
         <div className="wrap">
           <div className="auth-card">

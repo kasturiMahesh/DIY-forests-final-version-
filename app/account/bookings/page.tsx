@@ -43,7 +43,7 @@ export default async function BookingsPage() {
   const now = Date.now();
 
   return (
-    <SiteShell>
+    <SiteShell session={session}>
       <main id="top" className="auth auth-wide">
         <div className="wrap">
           <span className="section-tag">Account</span>
