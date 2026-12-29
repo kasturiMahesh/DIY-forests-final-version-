@@ -76,6 +76,23 @@ function parseRefund(payload: RazorpayWebhookPayload): ParsedRefund | null {
   };
 }
 
+/**
+ * Hard time limits, so a payment event (webhook, verify-payment, status poll, reconcile) never waits for long:
+ * - a free pooled connection: PROCESS_MAX_WAIT_MS; the whole transaction: PROCESS_TIMEOUT_MS (Prisma rolls back);
+ * - inside the transaction, PostgreSQL's lock_timeout (any row lock, or the unique event id another transaction is
+ *   still inserting) and statement_timeout (any single statement).
+ * Hitting one throws, the transaction rolls back (including the event row), and the webhook answers 500, so
+ * Razorpay delivers it again later. Processing is idempotent, so the retry is safe.
+ */
+export const PROCESS_MAX_WAIT_MS = 3_000;
+export const PROCESS_TIMEOUT_MS = 5_000;
+export const PROCESS_LOCK_TIMEOUT_MS = 2_000;
+export const PROCESS_STATEMENT_TIMEOUT_MS = 4_000;
+/** How long the caller waits for the confirmation email before answering; the email carries on in the background. */
+export const CONFIRMATION_EMAIL_WAIT_MS = 2_000;
+/** The webhook route answers within this, whatever happens (500 past it, so Razorpay retries). */
+export const WEBHOOK_DEADLINE_MS = 8_000;
+
 const isEventIdConflict = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError &&
   err.code === "P2002" &&
@@ -96,6 +113,9 @@ export async function processPaymentEvent(
   try {
     outcome = await prisma.$transaction(
       async (tx): Promise<PaymentEventResult> => {
+        // Fail fast instead of queueing behind another transaction (SET LOCAL: this transaction only).
+        await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${PROCESS_LOCK_TIMEOUT_MS}ms`}, true), set_config('statement_timeout', ${`${PROCESS_STATEMENT_TIMEOUT_MS}ms`}, true)`;
+
         // Idempotency: the unique insert is the first statement. A second delivery of the same event id
         // (even a concurrent one) hits P2002 and is skipped; the event row and the booking change commit
         // or roll back together, so a crash can never leave an event recorded but unapplied.
@@ -404,24 +424,42 @@ export async function processPaymentEvent(
         confirmedBookingId = booking.id;
         return { result: "processed", bookingId: booking.id, bookingStatus: "CONFIRMED" };
       },
-      { maxWait: 15_000, timeout: 15_000 },
+      { maxWait: PROCESS_MAX_WAIT_MS, timeout: PROCESS_TIMEOUT_MS },
     );
   } catch (err) {
     if (isEventIdConflict(err)) return { result: "duplicate" };
     throw err;
   }
 
-  // After the commit: the confirmation email. A mail problem must never undo or fail a confirmed payment.
+  // After the commit: the confirmation email. A mail problem must never undo or fail a confirmed payment, and a slow
+  // mail server must not hold up the answer: wait at most CONFIRMATION_EMAIL_WAIT_MS, then let it finish alone.
   if (confirmedBookingId) {
-    try {
-      const b = await prisma.booking.findUniqueOrThrow({
-        where: { id: confirmedBookingId },
-        include: { user: { select: { email: true, name: true } }, webinarSession: true },
-      });
-      await sendBookingConfirmation(b);
-    } catch (err) {
-      console.error("[payments] booking confirmed but the confirmation email failed", err);
-    }
+    const id = confirmedBookingId;
+    const send = (async () => {
+      try {
+        const b = await prisma.booking.findUniqueOrThrow({
+          where: { id },
+          include: { user: { select: { email: true, name: true } }, webinarSession: true },
+        });
+        await sendBookingConfirmation(b);
+      } catch (err) {
+        console.error("[payments] booking confirmed but the confirmation email failed", err);
+      }
+    })();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      send,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          console.warn(
+            `[payments] confirmation email for booking ${id} still sending; not waiting for it`,
+          );
+          resolve();
+        }, CONFIRMATION_EMAIL_WAIT_MS);
+        timer.unref();
+      }),
+    ]);
+    clearTimeout(timer);
   }
   return outcome;
 }

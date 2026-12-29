@@ -128,8 +128,13 @@ export function setEmailTransportForTests(t: EmailTransport | null) {
 function transport(): { name: string; send: EmailTransport } {
   if (testTransport) return { name: "test", send: testTransport };
   if (emailTransportName() === "file") return { name: "file", send: fileTransport };
+  // The SDK has no request timeout by default: a stalled connection would hang whoever awaits the email.
   sesTransport ??= createSesTransport(
-    new SESv2Client({ region: process.env.AWS_REGION || "ap-south-1" }),
+    new SESv2Client({
+      region: process.env.AWS_REGION || "ap-south-1",
+      maxAttempts: 2,
+      requestHandler: { connectionTimeout: 3_000, requestTimeout: 5_000 },
+    }),
   );
   return { name: "ses", send: sesTransport };
 }
