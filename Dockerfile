@@ -29,9 +29,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate \
   && npm run build
-# The container entrypoint and the admin CLI, bundled to plain JS so they run in the runtime image (no tsx
+# The container entrypoint and the admin CLI scripts, bundled to plain JS so they run in the runtime image (no tsx
 # there). npm packages stay external and resolve from the standalone node_modules (@prisma/client).
-RUN npx esbuild scripts/docker-entrypoint.ts scripts/create-admin.ts --bundle --platform=node --format=esm \
+RUN npx esbuild scripts/docker-entrypoint.ts scripts/create-admin.ts scripts/admin-list.ts scripts/admin-remove.ts --bundle --platform=node --format=esm \
   --target=node22 --packages=external --outdir=dist-scripts --out-extension:.js=.mjs
 
 # ---- prisma-cli: only the Prisma CLI (same version as the lockfile), for migrations at startup ----

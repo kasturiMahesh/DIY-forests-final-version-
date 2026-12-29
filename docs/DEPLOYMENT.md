@@ -17,8 +17,9 @@ Contents:
 6. [IAM](#iam)
 7. [Deploying from GitHub Actions](#deploying-from-github-actions)
 8. [Creating the first admin](#creating-the-first-admin)
-9. [Rollback](#rollback)
-10. [Running the production image locally](#running-the-production-image-locally)
+9. [Listing and removing admins](#listing-and-removing-admins)
+10. [Rollback](#rollback)
+11. [Running the production image locally](#running-the-production-image-locally)
 
 ## What happens when a container starts
 
@@ -67,7 +68,7 @@ plain text in the task definition. Everything else can be a plain environment va
 | `GEOIP_DB_PATH`                               | `data/GeoLite2-City.mmdb`                                                                         | no                     | no            | Visitor location for video leads. The image includes the file only if it was present at build time; without it, locations are left blank.       |
 | `MIGRATE_LOCK_TIMEOUT_MS`                     | `600000`                                                                                          | no (default 10 min)    | no            | How long a starting container waits for another one's migrations.                                                                               |
 | `SKIP_MIGRATIONS`                             | `true`                                                                                            | no                     | no            | Emergency use only: start without running migrations.                                                                                           |
-| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | see [Creating the first admin](#creating-the-first-admin)                                         | no                     | password: yes | Only for the one-off `npm run admin:create` task. Never put them on the service.                                                                |
+| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | see [Creating the first admin](#creating-the-first-admin)                                         | no                     | password: yes | Only for the one-off `npm run admin:*` tasks. Never put them on the service.                                                                    |
 | `LOCAL_PRODUCTION_CHECK`                      | `true`                                                                                            | **never on AWS**       | no            | Only for running the production image on your own machine (see the last section). Refused unless `NEXTAUTH_URL` is a localhost address.         |
 
 Set by the image, do not change: `NODE_ENV=production`, `PORT=3000`, `HOSTNAME=0.0.0.0`. Used only in development and
@@ -419,6 +420,51 @@ docker run --rm --network diyforests-next_default \
   -e ADMIN_EMAIL=owner@example.com -e ADMIN_PASSWORD='<12+ characters>' \
   diy-forests:local npm run admin:create
 ```
+
+## Listing and removing admins
+
+Two more one-off commands, run the same way as `admin:create` (steps 1 and 3 above, with a different
+overrides file). Neither needs a terminal, and neither prints a password or any other secret.
+
+| Command                | Input         | What it does                                                                                                                                                                                                         |
+| ---------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run admin:list`   | none          | Prints every admin account: email, name, created, last sign-in (all times UTC).                                                                                                                                      |
+| `npm run admin:remove` | `ADMIN_EMAIL` | That account loses its admin rights and becomes a normal customer account, and every session it has is signed out at once. It refuses to remove the last admin: create the new admin first, then remove the old one. |
+
+**List the admins.** `admin-list.json`:
+
+```json
+{ "containerOverrides": [{ "name": "<CONTAINER_NAME>", "command": ["npm", "run", "admin:list"] }] }
+```
+
+Run it with `--overrides file://admin-list.json` as in step 3. The list is in the task's CloudWatch log
+(the log group in the task definition), for example:
+
+```sh
+aws logs tail <LOG_GROUP> --region ap-south-1 --since 10m
+```
+
+**Remove an admin.** `admin-remove.json`:
+
+```json
+{
+  "containerOverrides": [
+    {
+      "name": "<CONTAINER_NAME>",
+      "command": ["npm", "run", "admin:remove"],
+      "environment": [{ "name": "ADMIN_EMAIL", "value": "former-admin@example.com" }]
+    }
+  ]
+}
+```
+
+Run it with `--overrides file://admin-remove.json`. Exit code `0` means the admin was removed. `1` means
+nothing was changed (the reason is in the log: no such account, not an admin, or the last admin). The account
+itself is kept, with its bookings, as a customer. To make it an admin again, run `admin:create` for it.
+
+Locally against the image, as above: `docker run ... -e ADMIN_EMAIL=... diy-forests:local npm run admin:remove`
+(or `npm run admin:list` with no `ADMIN_EMAIL`). In development: `npm run admin:list`, and
+`ADMIN_EMAIL=... npm run admin:remove`.
 
 ## Rollback
 

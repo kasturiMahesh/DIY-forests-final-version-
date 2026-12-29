@@ -60,6 +60,10 @@ It asks for an email, optional name and a password (minimum 12 characters), then
 and sets the new password instead (signing out its existing sessions), so it is safe to re-run.
 With `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` set, it asks nothing (used in the Docker image,
 see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin)).
+
+`npm run admin:list` lists the admin accounts. `ADMIN_EMAIL=... npm run admin:remove` turns that admin back into a
+customer and signs out its sessions (it refuses to remove the last admin). See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#listing-and-removing-admins).
 This is the only way to create an admin: no HTTP route or UI can create or promote a user.
 
 ### Customer accounts

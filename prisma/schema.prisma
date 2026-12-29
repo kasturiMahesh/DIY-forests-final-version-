@@ -32,6 +32,8 @@ model User {
   resetTokens       PasswordResetToken[]
   /// Set whenever the password changes. Sessions signed in before this moment are rejected (lib/auth.ts).
   passwordChangedAt DateTime?
+  /// When the password step of the last sign-in succeeded (shown by `npm run admin:list`).
+  lastSignInAt      DateTime?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 }
