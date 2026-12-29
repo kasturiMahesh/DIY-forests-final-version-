@@ -3143,3 +3143,44 @@ header.site .brand {
   text-decoration-thickness: 0.06em;
   text-underline-offset: 0.12em;
 }
+
+/* Admin two-step sign-in (/account/two-factor). */
+.tfa-steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.tfa-secret {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+  user-select: all;
+}
+.tfa-qr {
+  display: block;
+  margin: 0 auto 20px;
+  background: #fff;
+  border-radius: 8px;
+}
+.tfa-codes:focus {
+  outline: none;
+}
+.tfa-code-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+  margin: 16px 0;
+  padding-left: 24px;
+  font-size: 15px;
+}
+.tfa-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

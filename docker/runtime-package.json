@@ -6,6 +6,7 @@
     "start": "node scripts/docker-entrypoint.mjs",
     "admin:create": "node scripts/create-admin.mjs",
     "admin:list": "node scripts/admin-list.mjs",
-    "admin:remove": "node scripts/admin-remove.mjs"
+    "admin:remove": "node scripts/admin-remove.mjs",
+    "admin:reset-2fa": "node scripts/admin-reset-2fa.mjs"
   }
 }

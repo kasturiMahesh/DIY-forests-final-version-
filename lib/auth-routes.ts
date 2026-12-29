@@ -10,6 +10,8 @@ export const ADMIN_PATH = "/admin";
 export const FORGOT_PATH = "/account/forgot-password";
 export const RESET_PATH = "/account/reset-password";
 export const CHANGE_PASSWORD_PATH = "/account/change-password";
+/** Admin two-step sign-in: setup (first time) or the code prompt. */
+export const TWO_FACTOR_PATH = "/account/two-factor";
 /** Lifetime of a forgot-password link. */
 export const RESET_TOKEN_MINUTES = 30;
 /** Where the webinar booking flow starts: opening it reserves a seat and opens the cart. */
@@ -29,6 +31,11 @@ export function safeRedirect(raw: string | null | undefined, fallback = "/"): st
 
 export function signInUrl(redirectTo?: string) {
   return redirectTo ? `${SIGN_IN_PATH}?redirect=${encodeURIComponent(redirectTo)}` : SIGN_IN_PATH;
+}
+export function twoFactorUrl(redirectTo?: string) {
+  return redirectTo
+    ? `${TWO_FACTOR_PATH}?redirect=${encodeURIComponent(redirectTo)}`
+    : TWO_FACTOR_PATH;
 }
 export function signUpUrl(redirectTo?: string) {
   return redirectTo ? `${SIGN_UP_PATH}?redirect=${encodeURIComponent(redirectTo)}` : SIGN_UP_PATH;

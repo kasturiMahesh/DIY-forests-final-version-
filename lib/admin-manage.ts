@@ -8,6 +8,8 @@ export interface AdminListing {
   name: string | null;
   createdAt: Date;
   lastSignInAt: Date | null;
+  /** Set once two-step sign-in is set up. */
+  totpEnabledAt: Date | null;
 }
 
 /** Every ADMIN account, oldest first. */
@@ -15,7 +17,7 @@ export async function listAdmins(db: PrismaClient): Promise<AdminListing[]> {
   return db.user.findMany({
     where: { role: "ADMIN" },
     orderBy: [{ createdAt: "asc" }, { email: "asc" }],
-    select: { email: true, name: true, createdAt: true, lastSignInAt: true },
+    select: { email: true, name: true, createdAt: true, lastSignInAt: true, totpEnabledAt: true },
   });
 }
 
@@ -25,8 +27,14 @@ const when = (d: Date | null) =>
 /** The listing as plain text lines (one header line, then one line per admin). */
 export function formatAdminList(admins: AdminListing[]): string[] {
   if (!admins.length) return ["No admin accounts."];
-  const rows = admins.map((a) => [a.email, a.name ?? "-", when(a.createdAt), when(a.lastSignInAt)]);
-  const head = ["EMAIL", "NAME", "CREATED", "LAST SIGN-IN"];
+  const rows = admins.map((a) => [
+    a.email,
+    a.name ?? "-",
+    when(a.createdAt),
+    when(a.lastSignInAt),
+    a.totpEnabledAt ? "on" : "off",
+  ]);
+  const head = ["EMAIL", "NAME", "CREATED", "LAST SIGN-IN", "2FA"];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
   const line = (cells: string[]) =>
     cells

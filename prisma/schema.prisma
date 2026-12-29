@@ -34,6 +34,13 @@ model User {
   passwordChangedAt DateTime?
   /// When the password step of the last sign-in succeeded (shown by `npm run admin:list`).
   lastSignInAt      DateTime?
+  /// Admin two-step sign-in (lib/admin-two-factor.ts). The TOTP secret, encrypted with ADMIN_TOTP_KEY; set when
+  /// setup starts. totpEnabledAt is set once the first code confirmed it. totpLastStep: the last code used (no replay).
+  totpSecretEnc     String?
+  totpEnabledAt     DateTime?
+  totpLastStep      Int?
+  recoveryCodes     AdminRecoveryCode[]
+  adminSignIns      AdminSignIn[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 }
@@ -284,8 +291,8 @@ model RateLimitCounter {
 /// follow up by hand. Never holds the body: a password-reset email contains a secret link. Ids are plain values,
 /// not foreign keys, so a failure record never blocks deleting anything.
 model EmailFailure {
-  id               String    @id @default(cuid())
-  createdAt        DateTime  @default(now())
+  id               String   @id @default(cuid())
+  createdAt        DateTime @default(now())
   /// booking_confirmation, cancellation, support_acknowledgement, support_notification, password_reset, ...
   kind             String
   /// "ses", "file" or "test".
@@ -300,4 +307,28 @@ model EmailFailure {
 
   @@index([createdAt])
   @@index([bookingId])
+}
+
+/// One-time recovery codes for an admin's two-step sign-in (10 at setup). Only a SHA-256 hash is stored.
+model AdminRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// One password sign-in of an ADMIN (its id travels in the session JWT). verifiedAt is set when the second step
+/// (authenticator or recovery code) succeeds; until then no /admin page or admin action works for that session.
+model AdminSignIn {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  verifiedAt DateTime?
+
+  @@index([userId, createdAt])
 }

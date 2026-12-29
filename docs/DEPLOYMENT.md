@@ -18,8 +18,9 @@ Contents:
 7. [Deploying from GitHub Actions](#deploying-from-github-actions)
 8. [Creating the first admin](#creating-the-first-admin)
 9. [Listing and removing admins](#listing-and-removing-admins)
-10. [Rollback](#rollback)
-11. [Running the production image locally](#running-the-production-image-locally)
+10. [Admin two-step sign-in](#admin-two-step-sign-in)
+11. [Rollback](#rollback)
+12. [Running the production image locally](#running-the-production-image-locally)
 
 ## What happens when a container starts
 
@@ -49,27 +50,28 @@ Keep a health check grace period of about 60 seconds, so the migrations step (ab
 "Secret" means: store it in Parameter Store as a `SecureString` and pass it to the container as a secret, never as
 plain text in the task definition. Everything else can be a plain environment variable.
 
-| Name                                          | Example                                                                                           | Required in production | Secret        | Notes                                                                                                                                           |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                | `postgresql://diyforests:<password>@<rds-endpoint>:5432/diyforests?schema=public&sslmode=require` | yes                    | yes           | RDS for PostgreSQL 16 requires TLS by default, so keep `sslmode=require`.                                                                       |
-| `NEXTAUTH_SECRET`                             | output of `openssl rand -base64 32`                                                               | yes                    | yes           | At least 32 characters. Changing it signs everyone out and invalidates password-reset links.                                                    |
-| `NEXTAUTH_URL`                                | `https://<DOMAIN>`                                                                                | yes                    | no            | Must be `https://`. The public address of the site; used in emails and sign-in.                                                                 |
-| `AUTH_TRUST_HOST`                             | `true`                                                                                            | yes                    | no            | Must be `true`: the app sits behind the load balancer.                                                                                          |
-| `TRUSTED_PROXY_HOPS`                          | `1`                                                                                               | no (default `1`)       | no            | How many proxies append to `X-Forwarded-For`. `1` = the AWS load balancer. Set `2` only if you add CloudFront in front. `0` ignores the header. |
-| `PAYMENT_GATEWAY_MODE`                        | `razorpay`                                                                                        | yes                    | no            | Must be `razorpay` in production.                                                                                                               |
-| `RAZORPAY_KEY_ID`                             | `rzp_test_AbCdEf123456` or `rzp_live_AbCdEf123456`                                                | yes                    | no            | Public: the browser receives it to open Checkout.                                                                                               |
-| `RAZORPAY_KEY_SECRET`                         | from the Razorpay dashboard                                                                       | yes                    | yes           |                                                                                                                                                 |
-| `RAZORPAY_WEBHOOK_SECRET`                     | a long random string                                                                              | yes                    | yes           | The secret you type when adding the webhook in Razorpay (see below).                                                                            |
-| `RAZORPAY_ALLOW_LIVE`                         | `false`                                                                                           | no (default `false`)   | no            | `true` is the only way to accept a `rzp_live_` key, and then the key must be live. Any mismatch stops the container.                            |
-| `EMAIL_TRANSPORT`                             | `ses`                                                                                             | yes                    | no            | Must be `ses` in production.                                                                                                                    |
-| `EMAIL_FROM`                                  | `DIY Forests <bookings@<DOMAIN>>`                                                                 | yes                    | no            | The address must belong to a verified SES identity.                                                                                             |
-| `AWS_REGION`                                  | `ap-south-1`                                                                                      | no (default)           | no            | SES region. ECS sets it for you.                                                                                                                |
-| `SUPPORT_INBOX_EMAIL`                         | `afforestt@gmail.com`                                                                             | no                     | no            | Where contact-form messages go. Default `afforestt@gmail.com`.                                                                                  |
-| `GEOIP_DB_PATH`                               | `data/GeoLite2-City.mmdb`                                                                         | no                     | no            | Visitor location for video leads. The image includes the file only if it was present at build time; without it, locations are left blank.       |
-| `MIGRATE_LOCK_TIMEOUT_MS`                     | `600000`                                                                                          | no (default 10 min)    | no            | How long a starting container waits for another one's migrations.                                                                               |
-| `SKIP_MIGRATIONS`                             | `true`                                                                                            | no                     | no            | Emergency use only: start without running migrations.                                                                                           |
-| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | see [Creating the first admin](#creating-the-first-admin)                                         | no                     | password: yes | Only for the one-off `npm run admin:*` tasks. Never put them on the service.                                                                    |
-| `LOCAL_PRODUCTION_CHECK`                      | `true`                                                                                            | **never on AWS**       | no            | Only for running the production image on your own machine (see the last section). Refused unless `NEXTAUTH_URL` is a localhost address.         |
+| Name                                          | Example                                                                                           | Required in production | Secret        | Notes                                                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                | `postgresql://diyforests:<password>@<rds-endpoint>:5432/diyforests?schema=public&sslmode=require` | yes                    | yes           | RDS for PostgreSQL 16 requires TLS by default, so keep `sslmode=require`.                                                                                                  |
+| `NEXTAUTH_SECRET`                             | output of `openssl rand -base64 32`                                                               | yes                    | yes           | At least 32 characters. Changing it signs everyone out and invalidates password-reset links.                                                                               |
+| `NEXTAUTH_URL`                                | `https://<DOMAIN>`                                                                                | yes                    | no            | Must be `https://`. The public address of the site; used in emails and sign-in.                                                                                            |
+| `AUTH_TRUST_HOST`                             | `true`                                                                                            | yes                    | no            | Must be `true`: the app sits behind the load balancer.                                                                                                                     |
+| `TRUSTED_PROXY_HOPS`                          | `1`                                                                                               | no (default `1`)       | no            | How many proxies append to `X-Forwarded-For`. `1` = the AWS load balancer. Set `2` only if you add CloudFront in front. `0` ignores the header.                            |
+| `PAYMENT_GATEWAY_MODE`                        | `razorpay`                                                                                        | yes                    | no            | Must be `razorpay` in production.                                                                                                                                          |
+| `RAZORPAY_KEY_ID`                             | `rzp_test_AbCdEf123456` or `rzp_live_AbCdEf123456`                                                | yes                    | no            | Public: the browser receives it to open Checkout.                                                                                                                          |
+| `RAZORPAY_KEY_SECRET`                         | from the Razorpay dashboard                                                                       | yes                    | yes           |                                                                                                                                                                            |
+| `RAZORPAY_WEBHOOK_SECRET`                     | a long random string                                                                              | yes                    | yes           | The secret you type when adding the webhook in Razorpay (see below).                                                                                                       |
+| `RAZORPAY_ALLOW_LIVE`                         | `false`                                                                                           | no (default `false`)   | no            | `true` is the only way to accept a `rzp_live_` key, and then the key must be live. Any mismatch stops the container.                                                       |
+| `EMAIL_TRANSPORT`                             | `ses`                                                                                             | yes                    | no            | Must be `ses` in production.                                                                                                                                               |
+| `EMAIL_FROM`                                  | `DIY Forests <bookings@<DOMAIN>>`                                                                 | yes                    | no            | The address must belong to a verified SES identity.                                                                                                                        |
+| `AWS_REGION`                                  | `ap-south-1`                                                                                      | no (default)           | no            | SES region. ECS sets it for you.                                                                                                                                           |
+| `SUPPORT_INBOX_EMAIL`                         | `afforestt@gmail.com`                                                                             | no                     | no            | Where contact-form messages go. Default `afforestt@gmail.com`.                                                                                                             |
+| `GEOIP_DB_PATH`                               | `data/GeoLite2-City.mmdb`                                                                         | no                     | no            | Visitor location for video leads. The image includes the file only if it was present at build time; without it, locations are left blank.                                  |
+| `MIGRATE_LOCK_TIMEOUT_MS`                     | `600000`                                                                                          | no (default 10 min)    | no            | How long a starting container waits for another one's migrations.                                                                                                          |
+| `SKIP_MIGRATIONS`                             | `true`                                                                                            | no                     | no            | Emergency use only: start without running migrations.                                                                                                                      |
+| `ADMIN_TOTP_KEY`                              | output of `openssl rand -hex 32`                                                                  | yes                    | yes           | Encrypts admins' two-step sign-in secrets ([Admin two-step sign-in](#admin-two-step-sign-in)). 32 bytes as 64 hex characters. Changing it means every admin sets up again. |
+| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | see [Creating the first admin](#creating-the-first-admin)                                         | no                     | password: yes | Only for the one-off `npm run admin:*` tasks. Never put them on the service.                                                                                               |
+| `LOCAL_PRODUCTION_CHECK`                      | `true`                                                                                            | **never on AWS**       | no            | Only for running the production image on your own machine (see the last section). Refused unless `NEXTAUTH_URL` is a localhost address.                                    |
 
 Set by the image, do not change: `NODE_ENV=production`, `PORT=3000`, `HOSTNAME=0.0.0.0`. Used only in development and
 tests: `EMAIL_OUTBOX_DIR`, `RAZORPAY_API_BASE` (ignored in production), `TEST_DATABASE_URL`.
@@ -97,6 +99,7 @@ aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests
 aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/NEXTAUTH_SECRET --value "$(openssl rand -base64 32)"
 aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/RAZORPAY_KEY_SECRET --value '<secret>'
 aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/RAZORPAY_WEBHOOK_SECRET --value '<secret>'
+aws ssm put-parameter --region ap-south-1 --type SecureString --name /diyforests/prod/ADMIN_TOTP_KEY --value "$(openssl rand -hex 32)"
 ```
 
 To avoid secrets in your shell history, type a space before each command (bash with `HISTCONTROL=ignorespace`) or
@@ -466,6 +469,43 @@ Locally against the image, as above: `docker run ... -e ADMIN_EMAIL=... diy-fore
 (or `npm run admin:list` with no `ADMIN_EMAIL`). In development: `npm run admin:list`, and
 `ADMIN_EMAIL=... npm run admin:remove`.
 
+## Admin two-step sign-in
+
+Every admin signs in with a password **and** a 6-digit code from an authenticator app (Google Authenticator,
+Microsoft Authenticator, 1Password, Authy...; TOTP, 30-second codes). Customers are never asked.
+
+- **First sign-in.** After the password, the admin sees a setup page with a QR code and the same key as text.
+  They add it to the app and type one code to confirm. The page then shows **10 one-time recovery codes,
+  once**: save them in a password manager. Only their hashes are stored.
+- **Every later sign-in.** After the password, the admin enters the current code (or one recovery code). Until
+  then no admin page, admin action or admin API works for that session, and the admin can't change the password.
+  Each code works once. Five wrong codes in 15 minutes lock code entry for that account until the window ends.
+- **Secrets.** Each admin's authenticator secret is stored encrypted (AES-256-GCM) with `ADMIN_TOTP_KEY`. Put
+  that key in Parameter Store as a `SecureString` and pass it to the service as a secret. Changing or losing the
+  key makes every stored secret unreadable: every admin then needs a reset (below) and sets up again.
+- After a deploy of this version, admins who are already signed in are signed out once, and set it up on their
+  next sign-in.
+
+**Lost phone and recovery codes: `npm run admin:reset-2fa`.** It forgets that admin's authenticator secret and
+recovery codes and signs out all their sessions; their next sign-in shows the setup page again. Run it as a one-off
+task like the others. `admin-reset-2fa.json`:
+
+```json
+{
+  "containerOverrides": [
+    {
+      "name": "<CONTAINER_NAME>",
+      "command": ["npm", "run", "admin:reset-2fa"],
+      "environment": [{ "name": "ADMIN_EMAIL", "value": "owner@example.com" }]
+    }
+  ]
+}
+```
+
+Exit code `0` means it was reset; `1` means nothing was changed (no such account, or not an admin). It prints no
+secret or code. Locally: `ADMIN_EMAIL=... npm run admin:reset-2fa`. `npm run admin:list` shows each admin's
+two-step sign-in as `on` or `off`.
+
 ## Rollback
 
 Every deployed image stays in ECR under its commit tag, so rolling back is deploying an older tag:
@@ -512,6 +552,7 @@ LOCAL_PRODUCTION_CHECK=true
 PAYMENT_GATEWAY_MODE=simulated
 EMAIL_TRANSPORT=file
 EMAIL_FROM=DIY Forests <bookings@diyforests.invalid>
+ADMIN_TOTP_KEY=<64 hex characters: openssl rand -hex 32>
 ```
 
 `LOCAL_PRODUCTION_CHECK=true` is the one documented override. It allows `PAYMENT_GATEWAY_MODE=simulated`, `EMAIL_TRANSPORT=file`

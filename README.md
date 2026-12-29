@@ -64,6 +64,10 @@ see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin)).
 `npm run admin:list` lists the admin accounts. `ADMIN_EMAIL=... npm run admin:remove` turns that admin back into a
 customer and signs out its sessions (it refuses to remove the last admin). See
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#listing-and-removing-admins).
+
+Admins sign in with a password and a code from an authenticator app: the first admin sign-in shows a setup page
+(QR code, then 10 one-time recovery codes). `ADMIN_EMAIL=... npm run admin:reset-2fa` clears it for an admin who lost
+their phone. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#admin-two-step-sign-in).
 This is the only way to create an admin: no HTTP route or UI can create or promote a user.
 
 ### Customer accounts

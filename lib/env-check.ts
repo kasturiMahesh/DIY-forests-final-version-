@@ -6,6 +6,7 @@
 // (NODE_ENV=production against a local database) with the simulated payment gateway and file email. It is
 // honoured only when the site URL is http(s)://localhost or 127.0.0.1, so it cannot switch those on in a real
 // deployment: there, setting it is itself a startup error.
+import { totpKeyProblem } from "./totp-key";
 
 type Env = NodeJS.ProcessEnv;
 
@@ -142,6 +143,10 @@ export function productionEnvProblems(env: Env = process.env): string[] {
   } else if (/[\r\n]/.test(env.EMAIL_FROM)) {
     problems.push("EMAIL_FROM must be a single line.");
   }
+
+  // Admin two-step sign-in: the key that encrypts each admin's TOTP secret (lib/totp-key.ts).
+  const totpProblem = totpKeyProblem(env);
+  if (totpProblem) problems.push(totpProblem);
 
   return problems;
 }

@@ -16,5 +16,7 @@ if (!/_test$/.test(new URL(url).pathname)) throw new Error("Tests must use a *_t
 process.env.DATABASE_URL = url;
 process.env.PAYMENT_GATEWAY_MODE = "simulated";
 process.env.NEXTAUTH_URL = "http://localhost:3000";
+// A fixed key for encrypting admins' TOTP secrets in tests (never a real one).
+process.env.ADMIN_TOTP_KEY = "a1".repeat(32);
 export const OUTBOX = path.join(process.cwd(), "tmp", `test-emails-${process.pid}`);
 process.env.EMAIL_OUTBOX_DIR = OUTBOX;

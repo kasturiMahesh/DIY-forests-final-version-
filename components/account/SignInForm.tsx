@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { signIn } from "next-auth/react";
-import { forgotUrl, signUpUrl } from "@/lib/auth-routes";
+import { getSession, signIn } from "next-auth/react";
+import { ADMIN_PATH, forgotUrl, signUpUrl, twoFactorUrl } from "@/lib/auth-routes";
 import { AuthField } from "./AuthField";
 
 export function SignInForm({ redirectTo }: { redirectTo: string }) {
@@ -30,7 +30,13 @@ export function SignInForm({ redirectTo }: { redirectTo: string }) {
         setBusy(false);
         return;
       }
-      window.location.assign(redirectTo);
+      // Admins have a second step (an authenticator code) before the admin portal works; customers go straight on.
+      const session = await getSession();
+      window.location.assign(
+        session?.user?.role === "ADMIN"
+          ? twoFactorUrl(redirectTo === "/" ? ADMIN_PATH : redirectTo)
+          : redirectTo,
+      );
     } catch {
       setFormError("We couldn't reach the server. Check your connection and try again.");
       setBusy(false);

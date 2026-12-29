@@ -1,5 +1,5 @@
 // CLI-ONLY:  npm run admin:list   (locally: tsx; in the Docker image: node scripts/admin-list.mjs)
-// Lists the ADMIN accounts: email, name, created, last sign-in. Reads nothing from the terminal and prints no
+// Lists the ADMIN accounts: email, name, created, last sign-in, two-step sign-in on/off. Reads nothing from the terminal and prints no
 // secret, so it runs as a one-off ECS task (docs/DEPLOYMENT.md).
 import { PrismaClient } from "@prisma/client";
 import { formatAdminList, listAdmins } from "../lib/admin-manage";

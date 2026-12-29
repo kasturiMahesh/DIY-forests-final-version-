@@ -23,6 +23,7 @@ const good = (): NodeJS.ProcessEnv => ({
   RAZORPAY_WEBHOOK_SECRET: "whsec",
   EMAIL_TRANSPORT: "ses",
   EMAIL_FROM: "DIY Forests <bookings@diyforests.example>",
+  ADMIN_TOTP_KEY: "0f".repeat(32),
 });
 
 describe("production startup guard", () => {
@@ -46,6 +47,8 @@ describe("production startup guard", () => {
     ["no sender", { EMAIL_FROM: undefined }, /EMAIL_FROM/],
     ["no webhook secret", { RAZORPAY_WEBHOOK_SECRET: undefined }, /RAZORPAY_WEBHOOK_SECRET/],
     ["no key secret", { RAZORPAY_KEY_SECRET: undefined }, /RAZORPAY_KEY_SECRET/],
+    ["no TOTP key", { ADMIN_TOTP_KEY: undefined }, /ADMIN_TOTP_KEY must be set/],
+    ["short TOTP key", { ADMIN_TOTP_KEY: "abc123" }, /ADMIN_TOTP_KEY must be 32 bytes/],
   ] as const) {
     it(`refuses: ${what}`, () => {
       const problems = productionEnvProblems({ ...good(), ...change });

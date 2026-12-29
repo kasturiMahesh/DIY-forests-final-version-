@@ -43,9 +43,12 @@ describe("admin:list", () => {
       [first.email, second.email],
     );
     const lines = formatAdminList(list);
-    assert.match(lines[0], /^EMAIL\s+NAME\s+CREATED\s+LAST SIGN-IN$/);
-    assert.match(lines[1], new RegExp(`^${first.email}\\s+First Admin\\s+\\d{4}-.*UTC\\s+never$`));
-    assert.match(lines[2], /\s+-\s+.*2026-12-30 10:15 UTC$/);
+    assert.match(lines[0], /^EMAIL\s+NAME\s+CREATED\s+LAST SIGN-IN\s+2FA$/);
+    assert.match(
+      lines[1],
+      new RegExp(`^${first.email}\\s+First Admin\\s+\\d{4}-.*UTC\\s+never\\s+off$`),
+    );
+    assert.match(lines[2], /\s+-\s+.*2026-12-30 10:15 UTC\s+off$/);
     assert.equal(lines[3], "2 admin account(s).");
     assert.deepEqual(formatAdminList([]), ["No admin accounts."]);
   });
