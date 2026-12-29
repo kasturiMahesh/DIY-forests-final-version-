@@ -52,9 +52,10 @@ function loadCheckoutJs(): Promise<boolean> {
 type Phase = "ready" | "opening" | "confirming" | "review" | "slow" | "error" | "expired";
 
 /**
- * Real Razorpay Checkout (Test Mode). Opens Razorpay's popup for the server-created order. The booking is
- * NEVER confirmed from the browser: after the popup reports success we only poll the booking's status, which
- * flips to CONFIRMED when the signed webhook has been processed on the server.
+ * Real Razorpay Checkout. Opens Razorpay's popup for the server-created order. The booking is NEVER confirmed by
+ * the browser: on success it sends Razorpay's payment id, order id and signature to the server, which checks the
+ * signature and then asks Razorpay itself (verify-payment). It then polls the booking's status, which also asks
+ * Razorpay while unpaid, and the signed webhook confirms it too, whichever comes first.
  */
 export function RazorpayPayment({
   booking,
@@ -105,6 +106,38 @@ export function RazorpayPayment({
     if (!stop.current) setPhase("slow");
   }, [booking.id, onConfirmed]);
 
+  /** Hands Razorpay's success values to the server, which checks them with Razorpay; then polls. */
+  const verifyThenPoll = useCallback(
+    async (r: {
+      razorpay_payment_id: string;
+      razorpay_order_id: string;
+      razorpay_signature: string;
+    }) => {
+      try {
+        const res = await fetch(`/api/bookings/${booking.id}/verify-payment`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            razorpay_payment_id: r.razorpay_payment_id,
+            razorpay_order_id: r.razorpay_order_id,
+            razorpay_signature: r.razorpay_signature,
+          }),
+        });
+        const d = (await res.json().catch(() => ({}))) as {
+          status?: string;
+          underReview?: boolean;
+        };
+        if (stop.current) return;
+        if (d.status === "CONFIRMED") return onConfirmed();
+        if (d.underReview) return setPhase("review");
+      } catch {
+        // fall through to polling: the server keeps checking with Razorpay
+      }
+      if (!stop.current) void poll();
+    },
+    [booking.id, onConfirmed, poll],
+  );
+
   const pay = async () => {
     if (!payment.keyId) {
       setMessage("Payments are not configured correctly. Please contact support.");
@@ -129,11 +162,11 @@ export function RazorpayPayment({
       prefill: { name, email, contact: `${booking.countryCode}${booking.phone}` },
       theme: { color: "#493631" },
       timeout: secondsLeft,
-      // Success in the popup is NOT confirmation: wait for the webhook to confirm on the server.
-      handler: () => {
+      // Success in the popup is NOT confirmation: the server checks it with Razorpay before confirming.
+      handler: (response) => {
         setMessage(""); // clear any earlier decline
         setPhase("confirming");
-        void poll();
+        void verifyThenPoll(response);
       },
       modal: { ondismiss: () => setPhase((p) => (p === "confirming" ? p : "ready")) },
     });

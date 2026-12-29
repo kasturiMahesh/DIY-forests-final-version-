@@ -100,12 +100,22 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
 4. In Dashboard -> Settings -> Webhooks -> Add New Webhook (Test Mode):
    - **Webhook URL:** `https://<your-tunnel-host>/api/webhooks/razorpay`
    - **Secret:** the same value as `RAZORPAY_WEBHOOK_SECRET`
-   - **Active events:** `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`
+   - **Active events:** `payment.captured`, `payment.failed`, `refund.created`, `refund.processed` and `refund.failed`
 5. Pay with Razorpay's published test cards (any future expiry, any CVV), for example `4111 1111 1111 1111`. Use the
    dashboard's test options to make a payment fail.
 
-A booking becomes CONFIRMED only when the signed webhook is processed on the server, never from the browser. Refunds work
-the same way: cancelling starts the refund, but it is marked processed or failed only by the `refund.*` webhook. USD
+A booking becomes CONFIRMED only from Razorpay's own answer, never from the browser. Three things ask Razorpay, so a lost
+or late webhook does not leave a paid booking pending (`lib/payment-verification.ts`):
+
+- the signed webhook;
+- Checkout's success handler sends Razorpay's payment id, order id and signature to
+  `POST /api/bookings/[id]/verify-payment`, which checks the signature (HMAC-SHA256 of `order_id|payment_id` with
+  `RAZORPAY_KEY_SECRET`) and then fetches the payment from Razorpay (`GET /v1/payments/{id}`);
+- while a booking is unpaid, the checkout's status poll asks Razorpay for the order's payments at most once every 15
+  seconds per booking, and every 5 minutes the server checks every unpaid booking from the last 24 hours the same way.
+
+Whichever finds a captured payment first records it through `processPaymentEvent()` with the event id
+`verify_<payment_id>_captured`; the rest change nothing. Refunds are confirmed by Razorpay too: cancelling starts the refund, but it is marked processed or failed only by the `refund.*` webhook. USD
 orders need "International Payments" enabled on the Razorpay account.
 
 ## Cancellations and refunds

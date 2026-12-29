@@ -101,6 +101,13 @@ export function fakeGateway(
       throw new Error("not used");
     },
     verifyWebhookSignature: () => false,
+    verifyCheckoutSignature: () => false,
+    async fetchPayment() {
+      throw new Error("not used");
+    },
+    async fetchOrderPayments() {
+      return [];
+    },
     async refund(paymentId, amount, receipt) {
       calls.push({ paymentId, amount, receipt });
       await new Promise((r) => setTimeout(r, opts.delayMs ?? 25));

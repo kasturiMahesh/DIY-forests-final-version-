@@ -112,7 +112,10 @@ Tags are immutable, so a tag (the git commit) always means the same image, which
 
 **Razorpay webhook.** In the Razorpay dashboard (Settings, Webhooks), add `https://<DOMAIN>/api/webhooks/razorpay`
 with the secret you stored as `RAZORPAY_WEBHOOK_SECRET`, and the events `payment.captured`, `payment.failed`,
-`refund.created`, `refund.processed` and `refund.failed`. Do this separately for Test and Live mode.
+`refund.created`, `refund.processed` and `refund.failed`. Do this separately for Test and Live mode. Bookings do not
+depend on the webhook alone: the app also asks Razorpay directly after Checkout, while the customer's checkout polls,
+and every 5 minutes for unpaid bookings from the last 24 hours (see the README). Keep the webhook anyway: it is the
+only source for refund outcomes and failed payments.
 
 ## Build and push the image to ECR
 

@@ -48,4 +48,28 @@ export async function registerNode() {
   };
   void sweep();
   setInterval(sweep, SWEEP_INTERVAL_MS).unref();
+
+  // Bookings still unpaid that Razorpay may have been paid for (a lost or late webhook): every 5 minutes, ask
+  // Razorpay about bookings from the last 24 hours. Same pattern as above: advisory lock, not awaited, no overlap.
+  const { reconcilePendingPayments, RECONCILE_INTERVAL_MS } =
+    await import("./lib/payment-verification");
+  let reconciling = false;
+  const reconcile = async () => {
+    if (reconciling) return;
+    reconciling = true;
+    try {
+      const r = await reconcilePendingPayments();
+      if (r.confirmed || r.flagged || r.errors) {
+        console.log(
+          `[payment-reconcile] checked ${r.checked}: ${r.confirmed} confirmed from Razorpay's answer, ${r.flagged} flagged, ${r.errors} errors`,
+        );
+      }
+    } catch (err) {
+      console.error("[payment-reconcile] failed:", err instanceof Error ? err.message : err);
+    } finally {
+      reconciling = false;
+    }
+  };
+  void reconcile();
+  setInterval(reconcile, RECONCILE_INTERVAL_MS).unref();
 }

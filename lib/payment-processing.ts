@@ -1,6 +1,7 @@
-// THE one place payment AND refund events change booking state. Both the real webhook route and the dev-only simulate
-// route call processPaymentEvent(), so there is a single idempotency check, a single transaction and a single
-// set of anomaly rules. Never add a second code path.
+// THE one place payment AND refund events change booking state. The real webhook route, the dev-only simulate route
+// and lib/payment-verification.ts (Razorpay's own answer, fetched after Checkout, on status polls and every 5 minutes)
+// all call processPaymentEvent(), so there is a single idempotency check, a single transaction and a single set of
+// anomaly rules. Never add a second code path.
 //
 // Anomalies are never auto-resolved: the booking (and the event row) get flaggedForReview + a reason and the
 // booking status is left exactly as it was. No auto-refund, no auto-correction.
