@@ -1,0 +1,9 @@
+{
+  "name": "diy-forests-next",
+  "private": true,
+  "description": "package.json for the Docker image only. The scripts run the bundled files in scripts/*.mjs.",
+  "scripts": {
+    "start": "node scripts/docker-entrypoint.mjs",
+    "admin:create": "node scripts/create-admin.mjs"
+  }
+}

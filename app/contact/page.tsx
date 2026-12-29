@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default async function ContactPage() {
   const session = await auth();
   return (
-    <SiteShell>
+    <SiteShell session={session}>
       <main id="top" className="cp">
         <div className="wrap cp-narrow">
           <Link href="/" className="am-back">

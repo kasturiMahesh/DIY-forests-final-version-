@@ -4,9 +4,10 @@
 // so it must verify the caller itself and never rely on the page that rendered the form.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireAdminAction } from "@/lib/admin";
 import { heldSeatsWhere } from "@/lib/booking-service";
-import { cancelSessionWithRefunds, retryRefund } from "@/lib/cancellation";
+import { cancelSessionBookings, retryRefund, sendSessionRefunds } from "@/lib/cancellation";
 import { prisma } from "@/lib/prisma";
 
 const back = (path: string, kind: "notice" | "error", msg: string): never =>
@@ -186,14 +187,26 @@ export async function cancelSessionAndRefundAll(formData: FormData) {
   if (formData.get("confirm") !== "yes") {
     back(SESSIONS, "error", "Tick the confirmation box to cancel the session and refund everyone.");
   }
-  const r = await cancelSessionWithRefunds(id);
+  // The bookings are cancelled now (one transaction); the refunds and emails go out after the response, so a
+  // large session does not hold the request open. Progress shows on the session page.
+  const r = await cancelSessionBookings(id);
   revalidatePath("/admin", "layout");
   if (!r.ok) return back(SESSIONS, "error", r.message);
-  const { cancelled, refunded, failed } = r.summary;
+  const work = r.work;
+  after(async () => {
+    try {
+      await sendSessionRefunds(work);
+    } catch (err) {
+      console.error("[refund] sending session refunds failed", work.sessionId, err);
+    }
+  });
+  const n = work.bookingIds.length;
   back(
-    SESSIONS,
-    failed ? "error" : "notice",
-    `Session cancelled. ${cancelled} confirmed booking(s) cancelled at 100% and emailed: ${refunded} refund(s) sent, ${failed} failed${failed ? " (see Webinar Bookings, filter Refund failed)" : ""}.`,
+    `${SESSIONS}/${encodeURIComponent(id)}`,
+    "notice",
+    n
+      ? `Session cancelled. ${n} confirmed booking(s) cancelled at 100%. Refunds are being sent; the summary below updates when they are done.`
+      : "Session cancelled. There were no confirmed bookings to refund.",
   );
 }
 

@@ -1,17 +1,21 @@
-// THE one place payment AND refund events change booking state. Both the real webhook route and the dev-only simulate
-// route call processPaymentEvent(), so there is a single idempotency check, a single transaction and a single
-// set of anomaly rules. Never add a second code path.
+// THE one place payment AND refund events change booking state. The real webhook route, the dev-only simulate route
+// and lib/payment-verification.ts (Razorpay's own answer, fetched after Checkout, on status polls and every 5 minutes)
+// all call processPaymentEvent(), so there is a single idempotency check, a single transaction and a single set of
+// anomaly rules. Never add a second code path.
 //
 // Anomalies are never auto-resolved: the booking (and the event row) get flaggedForReview + a reason and the
 // booking status is left exactly as it was. No auto-refund, no auto-correction.
 //
 // Refunds are started by lib/cancellation.ts (customer cancel, admin session cancel, admin retry), but their
 // OUTCOME (refund.processed / refund.failed) is only ever recorded here, matched to the exact refund attempt.
+// refund.created only attaches the gateway's refund id to a PENDING attempt that has none yet (a webhook that beat
+// our own refund() call, or the stuck-refund sweep adopting a refund the gateway already has).
 import { Prisma, type Booking, type BookingStatus, type RefundStatus } from "@prisma/client";
 import { heldSeatsWhere, HOLD_MINUTES } from "./booking-service";
 import { sendBookingConfirmation } from "./email";
 import type { RazorpayWebhookPayload } from "./payment-gateway";
 import { prisma } from "./prisma";
+import type { StepTimer } from "./step-timer";
 
 export type PaymentEventResult =
   | {
@@ -73,6 +77,23 @@ function parseRefund(payload: RazorpayWebhookPayload): ParsedRefund | null {
   };
 }
 
+/**
+ * Hard time limits, so a payment event (webhook, verify-payment, status poll, reconcile) never waits for long:
+ * - a free pooled connection: PROCESS_MAX_WAIT_MS; the whole transaction: PROCESS_TIMEOUT_MS (Prisma rolls back);
+ * - inside the transaction, PostgreSQL's lock_timeout (any row lock, or the unique event id another transaction is
+ *   still inserting) and statement_timeout (any single statement).
+ * Hitting one throws, the transaction rolls back (including the event row), and the webhook answers 500, so
+ * Razorpay delivers it again later. Processing is idempotent, so the retry is safe.
+ */
+export const PROCESS_MAX_WAIT_MS = 3_000;
+export const PROCESS_TIMEOUT_MS = 5_000;
+export const PROCESS_LOCK_TIMEOUT_MS = 2_000;
+export const PROCESS_STATEMENT_TIMEOUT_MS = 4_000;
+/** How long the caller waits for the confirmation email before answering; the email carries on in the background. */
+export const CONFIRMATION_EMAIL_WAIT_MS = 2_000;
+/** The webhook route answers within this, whatever happens (500 past it, so Razorpay retries). */
+export const WEBHOOK_DEADLINE_MS = 8_000;
+
 const isEventIdConflict = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError &&
   err.code === "P2002" &&
@@ -81,11 +102,13 @@ const isEventIdConflict = (err: unknown) =>
 /**
  * @param eventId  the gateway's unique id for this delivery (X-Razorpay-Event-Id); the idempotency key
  * @param payload  the event body in Razorpay's webhook shape
+ * @param steps    optional: books the time of each step (begin, limits, insert, apply, email) for the log
  */
 export async function processPaymentEvent(
   eventId: string,
   payload: RazorpayWebhookPayload,
   now: Date = new Date(),
+  steps?: StepTimer,
 ): Promise<PaymentEventResult> {
   let confirmedBookingId: string | null = null;
   let outcome: PaymentEventResult;
@@ -93,6 +116,11 @@ export async function processPaymentEvent(
   try {
     outcome = await prisma.$transaction(
       async (tx): Promise<PaymentEventResult> => {
+        steps?.mark("begin");
+        // Fail fast instead of queueing behind another transaction (SET LOCAL: this transaction only).
+        await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${PROCESS_LOCK_TIMEOUT_MS}ms`}, true), set_config('statement_timeout', ${`${PROCESS_STATEMENT_TIMEOUT_MS}ms`}, true)`;
+        steps?.mark("limits");
+
         // Idempotency: the unique insert is the first statement. A second delivery of the same event id
         // (even a concurrent one) hits P2002 and is skipped; the event row and the booking change commit
         // or roll back together, so a crash can never leave an event recorded but unapplied.
@@ -103,6 +131,7 @@ export async function processPaymentEvent(
             payload: payload as unknown as Prisma.InputJsonValue,
           },
         });
+        steps?.mark("insert");
 
         const record = (data: { bookingId?: string; flagReason?: string }) =>
           tx.paymentWebhookEvent.update({
@@ -129,11 +158,11 @@ export async function processPaymentEvent(
 
         const type = payload?.event;
 
-        // ---- refund.processed / refund.failed ----
+        // ---- refund.created / refund.processed / refund.failed ----
         // Matched to ONE refund attempt (BookingRefund), never to "the booking's refund": a late event for an old
         // attempt can only touch that old attempt. An attempt only ever moves out of PENDING; the booking's
         // refundStatus summary follows only the LATEST attempt.
-        if (type === "refund.processed" || type === "refund.failed") {
+        if (type === "refund.created" || type === "refund.processed" || type === "refund.failed") {
           const rf = parseRefund(payload);
           if (!rf) return flag("Malformed refund payload (missing id/payment/amount/currency)");
 
@@ -198,6 +227,29 @@ export async function processPaymentEvent(
             select: { id: true },
           });
           const isLatest = latest.id === attempt.id;
+
+          if (type === "refund.created") {
+            // The refund exists at the gateway; its outcome comes later as processed / failed.
+            if (attempt.status !== "PENDING" || attempt.razorpayRefundId === rf.refundId) {
+              await record({ bookingId: booking.id });
+              return {
+                result: "ignored",
+                reason: `refund ${rf.refundId} already known`,
+                bookingId: booking.id,
+              };
+            }
+            await tx.bookingRefund.update({
+              where: { id: attempt.id },
+              data: { razorpayRefundId: rf.refundId },
+            });
+            await record({ bookingId: booking.id });
+            return {
+              result: "processed",
+              bookingId: booking.id,
+              bookingStatus: booking.status,
+              refundStatus: booking.refundStatus ?? undefined,
+            };
+          }
 
           if (type === "refund.processed") {
             if (attempt.status === "PROCESSED") {
@@ -378,24 +430,45 @@ export async function processPaymentEvent(
         confirmedBookingId = booking.id;
         return { result: "processed", bookingId: booking.id, bookingStatus: "CONFIRMED" };
       },
-      { maxWait: 15_000, timeout: 15_000 },
+      { maxWait: PROCESS_MAX_WAIT_MS, timeout: PROCESS_TIMEOUT_MS },
     );
+    steps?.mark("apply");
   } catch (err) {
+    steps?.mark("apply");
     if (isEventIdConflict(err)) return { result: "duplicate" };
     throw err;
   }
 
-  // After the commit: the confirmation email. A mail problem must never undo or fail a confirmed payment.
+  // After the commit: the confirmation email. A mail problem must never undo or fail a confirmed payment, and a slow
+  // mail server must not hold up the answer: wait at most CONFIRMATION_EMAIL_WAIT_MS, then let it finish alone.
   if (confirmedBookingId) {
-    try {
-      const b = await prisma.booking.findUniqueOrThrow({
-        where: { id: confirmedBookingId },
-        include: { user: { select: { email: true, name: true } }, webinarSession: true },
-      });
-      await sendBookingConfirmation(b);
-    } catch (err) {
-      console.error("[payments] booking confirmed but the confirmation email failed", err);
-    }
+    const id = confirmedBookingId;
+    const send = (async () => {
+      try {
+        const b = await prisma.booking.findUniqueOrThrow({
+          where: { id },
+          include: { user: { select: { email: true, name: true } }, webinarSession: true },
+        });
+        await sendBookingConfirmation(b);
+      } catch (err) {
+        console.error("[payments] booking confirmed but the confirmation email failed", err);
+      }
+    })();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      send,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          console.warn(
+            `[payments] confirmation email for booking ${id} still sending; not waiting for it`,
+          );
+          resolve();
+        }, CONFIRMATION_EMAIL_WAIT_MS);
+        timer.unref();
+      }),
+    ]);
+    clearTimeout(timer);
   }
+  steps?.mark("email");
   return outcome;
 }

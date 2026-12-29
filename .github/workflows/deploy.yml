@@ -1,0 +1,127 @@
+# Deploy to AWS (ECS Express Mode, ap-south-1). Started by hand only: Actions -> Deploy to AWS -> Run workflow.
+# Setup (OIDC role, repository variables, the "production" environment): docs/DEPLOYMENT.md, "Deploying from GitHub Actions".
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two deploys at once; a second one waits for the first.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  test:
+    name: Checks and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: diyforests_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # npm test reads .env.local and uses <database>_test on the same server (created and migrated by the tests).
+      - name: Test environment
+        run: |
+          {
+            echo 'DATABASE_URL=postgresql://ci:ci@localhost:5432/diyforests_ci?schema=public'
+            echo "NEXTAUTH_SECRET=$(openssl rand -base64 32)"
+            echo 'NEXTAUTH_URL=http://localhost:3000'
+          } > .env.local
+
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npx prettier --check .
+      - run: npm test
+
+  deploy:
+    name: Build, push and deploy
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC: AWS issues short-lived credentials for the deploy role; no stored keys
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Optional: visitor locations for video leads. Skipped unless both MaxMind secrets are set.
+      - name: Download GeoLite2-City
+        env:
+          MAXMIND_ACCOUNT_ID: ${{ secrets.MAXMIND_ACCOUNT_ID }}
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+        run: |
+          if [ -z "$MAXMIND_ACCOUNT_ID" ] || [ -z "$MAXMIND_LICENSE_KEY" ]; then
+            echo "MaxMind secrets not set: building without GeoLite2-City (locations stay blank)."
+            exit 0
+          fi
+          curl -fsSL -u "$MAXMIND_ACCOUNT_ID:$MAXMIND_LICENSE_KEY" \
+            "https://download.maxmind.com/geoip/databases/GeoLite2-City/download?suffix=tar.gz" -o /tmp/geolite.tar.gz
+          tar -xzf /tmp/geolite.tar.gz -C /tmp
+          cp /tmp/GeoLite2-City_*/GeoLite2-City.mmdb data/GeoLite2-City.mmdb
+
+      - name: Build and push the image
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+        run: |
+          IMAGE="$REGISTRY/$REPOSITORY:${GITHUB_SHA::12}"
+          docker build --platform linux/amd64 -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      # Changes ONLY the image: the current container settings (environment, secrets, port, logs) are read from
+      # the running service and sent back unchanged.
+      - name: Update the ECS Express service
+        env:
+          SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" \
+            --query 'service.activeConfigurations[0].primaryContainer' --output json > container.json
+          jq --arg image "$IMAGE" '.image = $image' container.json > container-new.json
+          aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" \
+            --primary-container file://container-new.json > /dev/null
+          echo "Deploying $IMAGE"
+
+      - name: Wait for the new tasks
+        env:
+          CLUSTER: ${{ vars.ECS_CLUSTER }}
+          SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
+        run: |
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE_ARN"
+          aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE_ARN" \
+            --query 'services[0].{running: runningCount, desired: desiredCount, rollout: deployments[0].rolloutState}'

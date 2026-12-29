@@ -3,6 +3,8 @@
 Next.js 15 (App Router) / React 19 / TypeScript / Tailwind frontend. Run the site with `npm install` then `npm run dev`
 (http://localhost:3000). The frontend works without any of the backend setup below.
 
+Deploying to AWS (ECS Express Mode, RDS, SES): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Backend setup
 
 Backend pieces so far: local PostgreSQL, Prisma with a `User` table, Auth.js v5 (Credentials, JWT sessions, role in the
@@ -54,7 +56,10 @@ These scripts load `DATABASE_URL` from `.env.local` (Prisma's own CLI only reads
 npx tsx scripts/create-admin.ts      # or: npm run admin:create
 ```
 
-It asks for an email, optional name and a password (minimum 12 characters), then creates a user with role `ADMIN`.
+It asks for an email, optional name and a password (minimum 12 characters), then creates a user with role `ADMIN`. If the email already has an account, it makes that account an `ADMIN`
+and sets the new password instead (signing out its existing sessions), so it is safe to re-run.
+With `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` set, it asks nothing (used in the Docker image,
+see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin)).
 This is the only way to create an admin: no HTTP route or UI can create or promote a user.
 
 ### Customer accounts
@@ -66,6 +71,10 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
   The answer is the same whether or not the email has an account. Only a SHA-256 of the token is stored. Changing the
   password sets `User.passwordChangedAt`, which signs out every session that signed in before it. The link uses
   `NEXTAUTH_URL`.
+- Change password: `/account/change-password` (account menu, and the admin portal's sidebar) needs the current password,
+  follows the same rules as a reset, and is rate-limited like a reset (20 attempts per IP per 15 minutes) plus 10 per
+  account. It also sets `passwordChangedAt`, so other devices are signed out; the page signs this device back in with
+  the new password. Handled by `POST /api/account/change-password` (`lib/password-change.ts`).
 - Reserving a seat, opening checkout and submitting checkout each re-check the session and send signed-out visitors to
   sign-in.
 
@@ -80,8 +89,10 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
    RAZORPAY_WEBHOOK_SECRET="<any long random string; you enter the same one in the dashboard>"
    ```
 
-   Live keys (`rzp_live_`) are refused. In production `PAYMENT_GATEWAY_MODE` must be `razorpay` or the server will
-   not start.
+   Live keys (`rzp_live_`) are accepted only with `RAZORPAY_ALLOW_LIVE="true"`, and that switch then requires a
+   live key: a mismatch either way stops the server from starting. The server logs the active mode once at startup
+   (`payments: simulated | razorpay test | razorpay live`). In production `PAYMENT_GATEWAY_MODE` must be `razorpay`
+   or the server will not start.
 
 2. Restart `npm run dev`. Checkout now opens the real Razorpay popup instead of the simulated screen.
 3. **Webhooks need a public URL.** Razorpay cannot reach `localhost`, so run a tunnel to port 3000, for example
@@ -89,12 +100,22 @@ This is the only way to create an admin: no HTTP route or UI can create or promo
 4. In Dashboard -> Settings -> Webhooks -> Add New Webhook (Test Mode):
    - **Webhook URL:** `https://<your-tunnel-host>/api/webhooks/razorpay`
    - **Secret:** the same value as `RAZORPAY_WEBHOOK_SECRET`
-   - **Active events:** `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`
+   - **Active events:** `payment.captured`, `payment.failed`, `refund.created`, `refund.processed` and `refund.failed`
 5. Pay with Razorpay's published test cards (any future expiry, any CVV), for example `4111 1111 1111 1111`. Use the
    dashboard's test options to make a payment fail.
 
-A booking becomes CONFIRMED only when the signed webhook is processed on the server, never from the browser. Refunds work
-the same way: cancelling starts the refund, but it is marked processed or failed only by the `refund.*` webhook. USD
+A booking becomes CONFIRMED only from Razorpay's own answer, never from the browser. Three things ask Razorpay, so a lost
+or late webhook does not leave a paid booking pending (`lib/payment-verification.ts`):
+
+- the signed webhook;
+- Checkout's success handler sends Razorpay's payment id, order id and signature to
+  `POST /api/bookings/[id]/verify-payment`, which checks the signature (HMAC-SHA256 of `order_id|payment_id` with
+  `RAZORPAY_KEY_SECRET`) and then fetches the payment from Razorpay (`GET /v1/payments/{id}`);
+- while a booking is unpaid, the checkout's status poll asks Razorpay for the order's payments at most once every 15
+  seconds per booking, and every 5 minutes the server checks every unpaid booking from the last 24 hours the same way.
+
+Whichever finds a captured payment first records it through `processPaymentEvent()` with the event id
+`verify_<payment_id>_captured`; the rest change nothing. Refunds are confirmed by Razorpay too: cancelling starts the refund, but it is marked processed or failed only by the `refund.*` webhook. USD
 orders need "International Payments" enabled on the Razorpay account.
 
 ## Cancellations and refunds
@@ -112,5 +133,11 @@ exceed the refund amount.
 when no id came back, at least 10 minutes after the attempt). It makes a new attempt only if Razorpay says the current
 one failed or never existed. A pending refund is never retried.
 
-Admins can also "Cancel and refund everyone" for a whole session (100% each).
+Admins can also "Cancel and refund everyone" for a whole session (100% each). The bookings are cancelled at once;
+the refunds and emails are sent in the background and the session's admin page shows the progress.
+
+Every 10 minutes (and at startup) the server checks for refund attempts that never got a Razorpay refund id, for
+example because the server stopped mid-refund. If Razorpay has the refund it is recorded; if not, the attempt is
+marked failed and the booking flagged for "Retry refund". This check never sends a refund. Admin, Webinar bookings has
+"Refund failed" and "Refund stuck" (pending over an hour) filters, and the dashboard counts both.
 In simulated mode the refund is instant and a simulated `refund.processed` event goes through the same processor.

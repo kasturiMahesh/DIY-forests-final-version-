@@ -6,6 +6,9 @@ function testDatabaseUrl(devUrl: string) {
   const u = new URL(devUrl);
   const db = u.pathname.replace(/^\//, "");
   u.pathname = `/${db.endsWith("_test") ? db : `${db}_test`}`;
+  // On Windows "localhost" tries IPv6 (::1) first; Docker publishes Postgres on 127.0.0.1 only, so every NEW
+  // connection waits ~2 s for the fallback. The timing tests need real connection times.
+  if (u.hostname === "localhost") u.hostname = "127.0.0.1";
   return u.toString();
 }
 const url = process.env.TEST_DATABASE_URL ?? testDatabaseUrl(process.env.DATABASE_URL ?? "");

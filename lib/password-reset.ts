@@ -12,6 +12,9 @@ import { hashPassword } from "./password";
 import { prisma } from "./prisma";
 
 export const MAX_PASSWORD_LENGTH = 200;
+/** POST /api/account/reset-password attempts per IP per window (change password uses the same limit). */
+export const RESET_PER_IP = 20;
+export const RESET_WINDOW_MS = 15 * 60_000;
 
 /** The one response for every forgot-password request, whether or not the email has an account. */
 export const FORGOT_MESSAGE = `If an account exists for that email, we've sent a link to reset your password. It expires in ${RESET_TOKEN_MINUTES} minutes.`;
@@ -58,11 +61,12 @@ export async function requestPasswordReset(
   const params = new URLSearchParams({ token: raw });
   if (opts.redirectTo && opts.redirectTo !== "/") params.set("redirect", opts.redirectTo);
   const link = `${siteUrl()}${RESET_PATH}?${params}`;
-  void sendPasswordResetEmail({ to: user.email, name: user.name, link }).catch((err) =>
-    console.error(
-      "[password-reset] email failed for a reset request",
-      err instanceof Error ? err.message : "",
-    ),
+  void sendPasswordResetEmail({ to: user.email, name: user.name, link, userId: user.id }).catch(
+    (err) =>
+      console.error(
+        "[password-reset] email failed for a reset request",
+        err instanceof Error ? err.message : "",
+      ),
   );
 }
 
@@ -135,7 +139,7 @@ export async function resetPasswordWithToken(
       where: { id: userId },
       select: { email: true, name: true },
     });
-    await sendPasswordChangedEmail({ to: user.email, name: user.name, at: now });
+    await sendPasswordChangedEmail({ to: user.email, name: user.name, at: now, userId });
   } catch (err) {
     console.error("[password-reset] password changed but the notification failed", err);
   }

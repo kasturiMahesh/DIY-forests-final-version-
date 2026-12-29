@@ -1,0 +1,22 @@
+# Never send secrets, local state or build output into the Docker build context.
+.env*
+!.env.example
+node_modules
+.next
+.git
+.gitignore
+.github
+tmp
+tests
+coverage
+*.tsbuildinfo
+next-env.d.ts
+scripts/remote-src
+# MaxMind download artefacts in the project root (data/GeoLite2-City.mmdb itself IS sent when present)
+GeoLite2-City_*
+*.tar.gz
+Dockerfile
+.dockerignore
+docker-compose*.yml
+docs
+README.md

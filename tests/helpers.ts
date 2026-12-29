@@ -16,7 +16,7 @@ export { OUTBOX, prisma };
 /** Empties every table this test suite writes to. */
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "RateLimitCounter", "PaymentWebhookEvent", "BookingRefund", "Booking", "WebinarSession", "SupportRequest", "PasswordResetToken", "User" CASCADE`,
+    `TRUNCATE "EmailFailure", "RateLimitCounter", "PaymentWebhookEvent", "BookingRefund", "Booking", "WebinarSession", "SupportRequest", "PasswordResetToken", "User" CASCADE`,
   );
   rmSync(OUTBOX, { recursive: true, force: true });
   mkdirSync(OUTBOX, { recursive: true });
@@ -101,6 +101,13 @@ export function fakeGateway(
       throw new Error("not used");
     },
     verifyWebhookSignature: () => false,
+    verifyCheckoutSignature: () => false,
+    async fetchPayment() {
+      throw new Error("not used");
+    },
+    async fetchOrderPayments() {
+      return [];
+    },
     async refund(paymentId, amount, receipt) {
       calls.push({ paymentId, amount, receipt });
       await new Promise((r) => setTimeout(r, opts.delayMs ?? 25));

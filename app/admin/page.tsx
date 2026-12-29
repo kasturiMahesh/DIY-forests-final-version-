@@ -113,6 +113,35 @@ export default async function AdminOverview() {
             </Link>
           </p>
         </section>
+
+        <section
+          className={`adm-card${o.refundFailed + o.refundStuck ? " is-alert" : ""}`}
+          aria-labelledby="c-refunds"
+        >
+          <h3 id="c-refunds">Refunds needing attention</h3>
+          <div className="adm-big">{o.refundFailed + o.refundStuck}</div>
+          <p>
+            <Link href="/admin/bookings?refund=failed">
+              {o.refundFailed} refund{o.refundFailed === 1 ? "" : "s"} failed
+            </Link>
+            <br />
+            <Link href="/admin/bookings?refund=stuck">
+              {o.refundStuck} refund{o.refundStuck === 1 ? "" : "s"} stuck (pending over 1 hour)
+            </Link>
+          </p>
+        </section>
+
+        <section
+          className={`adm-card${o.emailFailures ? " is-alert" : ""}`}
+          aria-labelledby="c-email"
+        >
+          <h3 id="c-email">Emails not sent</h3>
+          <div className="adm-big">{o.emailFailures}</div>
+          <p>In the last 7 days. The customer may need a follow-up by hand.</p>
+          <p>
+            <Link href="/admin/emails">View failed emails</Link>
+          </p>
+        </section>
       </div>
     </>
   );

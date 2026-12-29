@@ -277,3 +277,25 @@ model RateLimitCounter {
   @@id([key, windowStart])
   @@index([expiresAt])
 }
+
+/// An email that could not be sent (lib/email.ts). Shown to admins (Overview, Emails, booking page) so someone can
+/// follow up by hand. Never holds the body: a password-reset email contains a secret link. Ids are plain values,
+/// not foreign keys, so a failure record never blocks deleting anything.
+model EmailFailure {
+  id               String    @id @default(cuid())
+  createdAt        DateTime  @default(now())
+  /// booking_confirmation, cancellation, support_acknowledgement, support_notification, password_reset, ...
+  kind             String
+  /// "ses", "file" or "test".
+  transport        String
+  toAddress        String
+  subject          String
+  /// The transport's error (name + message), truncated.
+  error            String
+  bookingId        String?
+  supportRequestId String?
+  userId           String?
+
+  @@index([createdAt])
+  @@index([bookingId])
+}

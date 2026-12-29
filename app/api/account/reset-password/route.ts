@@ -1,6 +1,6 @@
 // POST /api/account/reset-password: sets a new password with a forgot-password token. The token is never logged.
 import { NextResponse } from "next/server";
-import { resetPasswordWithToken } from "@/lib/password-reset";
+import { RESET_PER_IP, RESET_WINDOW_MS, resetPasswordWithToken } from "@/lib/password-reset";
 import { allow } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request-ip";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return NextResponse.json({ ok: false, message: "Unsupported request." }, { status: 415 });
   }
-  if (!(await allow(`reset:ip:${clientIp(request) ?? "unknown"}`, 20, 15 * 60_000))) {
+  if (!(await allow(`reset:ip:${clientIp(request) ?? "unknown"}`, RESET_PER_IP, RESET_WINDOW_MS))) {
     return NextResponse.json(
       { ok: false, message: "Too many attempts. Please wait 15 minutes and try again." },
       { status: 429, headers: noStore },

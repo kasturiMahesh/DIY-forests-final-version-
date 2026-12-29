@@ -1,13 +1,9 @@
 // Runs once when the Next.js server boots (not during `next build`).
-// Next.js keeps serving (every request a 500) if this hook merely throws, so a bad production config
-// logs the reason and exits the process: the deploy fails instead of limping along.
+// The work lives in instrumentation-node.ts. Importing it inside this exact NEXT_RUNTIME check lets Next
+// drop it from the edge build, which cannot resolve node: modules (an early return is not enough in dev).
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { assertProductionEnv } = await import("./lib/env-check");
-  try {
-    assertProductionEnv();
-  } catch (err) {
-    console.error(`\n[startup] ${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerNode } = await import("./instrumentation-node");
+    await registerNode();
   }
 }

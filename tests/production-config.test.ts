@@ -1,0 +1,151 @@
+import "./env";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  assertProductionEnv,
+  isLocalProductionCheck,
+  paymentModeLabel,
+  productionEnvProblems,
+  razorpayKeyProblems,
+} from "../lib/env-check";
+import { ipFromForwardedFor, trustedProxyHops } from "../lib/request-ip";
+
+/** A complete, valid production environment. Tests change one thing at a time. */
+const good = (): NodeJS.ProcessEnv => ({
+  NODE_ENV: "production",
+  DATABASE_URL: "postgresql://u:p@db.internal:5432/app",
+  NEXTAUTH_SECRET: "x".repeat(44),
+  NEXTAUTH_URL: "https://diyforests.example",
+  AUTH_TRUST_HOST: "true",
+  PAYMENT_GATEWAY_MODE: "razorpay",
+  RAZORPAY_KEY_ID: "rzp_test_abc123",
+  RAZORPAY_KEY_SECRET: "secret",
+  RAZORPAY_WEBHOOK_SECRET: "whsec",
+  EMAIL_TRANSPORT: "ses",
+  EMAIL_FROM: "DIY Forests <bookings@diyforests.example>",
+});
+
+describe("production startup guard", () => {
+  it("accepts a complete configuration", () => {
+    assert.deepEqual(productionEnvProblems(good()), []);
+  });
+
+  it("does nothing outside production", () => {
+    assert.deepEqual(productionEnvProblems({ NODE_ENV: "development" }), []);
+  });
+
+  for (const [what, change, pattern] of [
+    ["no database", { DATABASE_URL: undefined }, /DATABASE_URL/],
+    ["short secret", { NEXTAUTH_SECRET: "short" }, /NEXTAUTH_SECRET/],
+    ["http URL", { NEXTAUTH_URL: "http://diyforests.example" }, /https/],
+    ["no AUTH_TRUST_HOST", { AUTH_TRUST_HOST: undefined }, /AUTH_TRUST_HOST/],
+    ["simulated payments", { PAYMENT_GATEWAY_MODE: "simulated" }, /PAYMENT_GATEWAY_MODE/],
+    ["bad proxy hops", { TRUSTED_PROXY_HOPS: "two" }, /TRUSTED_PROXY_HOPS/],
+    ["file email", { EMAIL_TRANSPORT: "file" }, /EMAIL_TRANSPORT/],
+    ["no email transport", { EMAIL_TRANSPORT: undefined }, /EMAIL_TRANSPORT/],
+    ["no sender", { EMAIL_FROM: undefined }, /EMAIL_FROM/],
+    ["no webhook secret", { RAZORPAY_WEBHOOK_SECRET: undefined }, /RAZORPAY_WEBHOOK_SECRET/],
+    ["no key secret", { RAZORPAY_KEY_SECRET: undefined }, /RAZORPAY_KEY_SECRET/],
+  ] as const) {
+    it(`refuses: ${what}`, () => {
+      const problems = productionEnvProblems({ ...good(), ...change });
+      assert.ok(
+        problems.some((p) => pattern.test(p)),
+        problems.join(" | "),
+      );
+    });
+  }
+
+  it("LOCAL_PRODUCTION_CHECK allows simulated payments only on a localhost URL", () => {
+    const local = {
+      ...good(),
+      LOCAL_PRODUCTION_CHECK: "true",
+      NEXTAUTH_URL: "http://localhost:3000",
+      PAYMENT_GATEWAY_MODE: "simulated",
+      EMAIL_TRANSPORT: "file",
+    };
+    assert.equal(isLocalProductionCheck(local), true);
+    assert.deepEqual(productionEnvProblems(local), []);
+
+    const remote = { ...local, NEXTAUTH_URL: "https://diyforests.example" };
+    assert.equal(isLocalProductionCheck(remote), false);
+    const problems = productionEnvProblems(remote);
+    assert.ok(problems.some((p) => /LOCAL_PRODUCTION_CHECK/.test(p)));
+    assert.ok(problems.some((p) => /PAYMENT_GATEWAY_MODE/.test(p)));
+    assert.ok(problems.some((p) => /EMAIL_TRANSPORT/.test(p)));
+  });
+
+  it("never puts a secret's value in a message", () => {
+    const problems = productionEnvProblems({ ...good(), NEXTAUTH_SECRET: "tooShortSecretValue" });
+    assert.ok(!problems.join(" ").includes("tooShortSecretValue"));
+  });
+});
+
+describe("Razorpay live switch (any environment)", () => {
+  const rz = (key: string, allowLive?: string): NodeJS.ProcessEnv => ({
+    NODE_ENV: "development",
+    PAYMENT_GATEWAY_MODE: "razorpay",
+    RAZORPAY_KEY_ID: key,
+    ...(allowLive === undefined ? {} : { RAZORPAY_ALLOW_LIVE: allowLive }),
+  });
+
+  it("test key without the switch: fine (razorpay test)", () => {
+    assert.deepEqual(razorpayKeyProblems(rz("rzp_test_abc")), []);
+    assert.equal(paymentModeLabel(rz("rzp_test_abc")), "razorpay test");
+  });
+
+  it("live key with the switch: fine (razorpay live)", () => {
+    assert.deepEqual(razorpayKeyProblems(rz("rzp_live_abc", "true")), []);
+    assert.equal(paymentModeLabel(rz("rzp_live_abc", "true")), "razorpay live");
+  });
+
+  it("live key WITHOUT the switch refuses to start, even in development", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_live_abc"))[0], /LIVE key/);
+    assert.throws(() => assertProductionEnv(rz("rzp_live_abc", "false")), /RAZORPAY_ALLOW_LIVE/);
+  });
+
+  it("switch on with a TEST key refuses to start", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_test_abc", "true"))[0], /not a live key/);
+  });
+
+  it("a malformed switch value is refused; simulated mode ignores the keys", () => {
+    assert.match(razorpayKeyProblems(rz("rzp_test_abc", "yes"))[0], /"true" or "false"/);
+    assert.deepEqual(
+      razorpayKeyProblems({ NODE_ENV: "development", RAZORPAY_KEY_ID: "rzp_live_abc" }),
+      [],
+    );
+    assert.equal(paymentModeLabel({ NODE_ENV: "development" }), "simulated");
+  });
+
+  it("messages never contain the key", () => {
+    const all = [
+      ...razorpayKeyProblems(rz("rzp_live_SECRETISH")),
+      ...razorpayKeyProblems(rz("rzp_test_SECRETISH", "true")),
+    ].join(" ");
+    assert.ok(!all.includes("SECRETISH"));
+  });
+});
+
+describe("client IP from X-Forwarded-For", () => {
+  it("behind one proxy (the ALB) takes the entry the ALB appended, not a forged first entry", () => {
+    assert.equal(ipFromForwardedFor("6.6.6.6, 203.0.113.9", 1), "203.0.113.9");
+    assert.equal(ipFromForwardedFor("203.0.113.9", 1), "203.0.113.9");
+  });
+
+  it("with two trusted proxies takes the second entry from the end", () => {
+    assert.equal(ipFromForwardedFor("6.6.6.6, 203.0.113.9, 10.0.0.5", 2), "203.0.113.9");
+  });
+
+  it("ignores the header with 0 hops, a missing header, too few entries or a non-IP", () => {
+    assert.equal(ipFromForwardedFor("203.0.113.9", 0), null);
+    assert.equal(ipFromForwardedFor(null, 1), null);
+    assert.equal(ipFromForwardedFor("203.0.113.9", 2), null);
+    assert.equal(ipFromForwardedFor("not-an-ip", 1), null);
+  });
+
+  it("TRUSTED_PROXY_HOPS defaults to 1", () => {
+    assert.equal(trustedProxyHops({}), 1);
+    assert.equal(trustedProxyHops({ TRUSTED_PROXY_HOPS: "0" }), 0);
+    assert.equal(trustedProxyHops({ TRUSTED_PROXY_HOPS: "9" }), 1);
+  });
+});

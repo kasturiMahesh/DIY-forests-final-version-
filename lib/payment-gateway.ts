@@ -1,9 +1,12 @@
 // Payment gateway abstraction. PAYMENT_GATEWAY_MODE selects the implementation:
 //   simulated (default): no network, no keys. Orders are `sim_<id>`; the dev-only "Simulated Payment" screen
 //                        drives the SAME webhook-processing function the real webhook route uses.
-//   razorpay:            Razorpay Test Mode over its REST API (orders, refunds) with real HMAC webhook
-//                        verification. Live Mode keys are refused outright.
+//   razorpay:            Razorpay over its REST API (orders, refunds) with real HMAC webhook verification.
+//                        Test Mode (rzp_test_ keys) unless RAZORPAY_ALLOW_LIVE=true, which then REQUIRES an
+//                        rzp_live_ key (see lib/env-check.ts razorpayKeyProblems; the server will not start
+//                        with a mismatch).
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isLocalProductionCheck, razorpayKeyProblems } from "./env-check";
 import type { Currency } from "./pricing";
 
 export type GatewayMode = "simulated" | "razorpay";
@@ -65,6 +68,19 @@ export interface GatewayRefundInfo {
   receipt: string | null;
 }
 
+/** A payment as the gateway reports it right now (GET /v1/payments/{id}, or an order's payment list). */
+export interface GatewayPaymentInfo {
+  id: string;
+  orderId: string | null;
+  amountMinor: number;
+  currency: string;
+  /** Razorpay: "created" | "authorized" | "captured" | "refunded" | "failed". Only "captured" is paid. */
+  status: string;
+  method: string | null;
+  /** Unix seconds. */
+  createdAt: number | null;
+}
+
 export interface GatewayOrder {
   id: string;
   amountMinor: number;
@@ -104,14 +120,25 @@ export interface PaymentGateway {
   findRefundByReceipt(paymentId: string, receipt: string): Promise<GatewayRefundInfo | null>;
   /** `signature` is the X-Razorpay-Signature header; `rawBody` is the exact request body text. */
   verifyWebhookSignature(rawBody: string, signature: string | null): boolean;
+  /**
+   * Razorpay Checkout's success signature: HMAC-SHA256 of "order_id|payment_id" with the key secret. Only proves
+   * the browser relayed values Razorpay produced; the payment's state must still be fetched from the gateway.
+   */
+  verifyCheckoutSignature(orderId: string, paymentId: string, signature: string | null): boolean;
+  /** The payment's current state at the gateway (Razorpay: GET /v1/payments/{id}). */
+  fetchPayment(paymentId: string): Promise<GatewayPaymentInfo>;
+  /** Every payment attempt on the order, oldest first (Razorpay: GET /v1/orders/{id}/payments). */
+  fetchOrderPayments(orderId: string): Promise<GatewayPaymentInfo[]>;
 }
 
 /** Throws on an unknown value: a typo must not silently fall back to a different mode. */
 export function getGatewayMode(): GatewayMode {
-  // Defence in depth behind lib/env-check.ts: production never runs the simulated gateway.
+  // Defence in depth behind lib/env-check.ts: production never runs the simulated gateway (except the
+  // documented LOCAL_PRODUCTION_CHECK on a localhost URL).
   if (
     process.env.NODE_ENV === "production" &&
-    process.env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay"
+    process.env.PAYMENT_GATEWAY_MODE?.trim().toLowerCase() !== "razorpay" &&
+    !isLocalProductionCheck()
   ) {
     throw new Error(`PAYMENT_GATEWAY_MODE must be "razorpay" in production`);
   }
@@ -179,6 +206,17 @@ class SimulatedGateway implements PaymentGateway {
   verifyWebhookSignature(): boolean {
     return true; // simulated events are produced in-process; there is no external sender to authenticate
   }
+  /** There is no Razorpay Checkout in simulated mode, so there is never a Checkout signature to accept. */
+  verifyCheckoutSignature(): boolean {
+    return false;
+  }
+  async fetchPayment(): Promise<GatewayPaymentInfo> {
+    throw new GatewayError("rejected", "Unknown payment.", undefined, 404);
+  }
+  /** Simulated payments are recorded in-process by the simulate route; there is nothing remote to look up. */
+  async fetchOrderPayments(): Promise<GatewayPaymentInfo[]> {
+    return [];
+  }
 }
 
 const RAZORPAY_API = "https://api.razorpay.com";
@@ -198,20 +236,16 @@ class RazorpayGateway implements PaymentGateway {
     return process.env.RAZORPAY_KEY_ID || undefined;
   }
 
-  /** Test Mode only: live keys are refused outright, and anything that is not an rzp_test_ key is rejected. */
+  /** The keys, checked against RAZORPAY_ALLOW_LIVE (the same rule the startup guard enforces). */
   private credentials() {
-    const keyId = process.env.RAZORPAY_KEY_ID ?? "";
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim() ?? "";
     const keySecret = process.env.RAZORPAY_KEY_SECRET ?? "";
-    if (keyId.startsWith("rzp_live_")) {
+    const [problem] = razorpayKeyProblems({ ...process.env, PAYMENT_GATEWAY_MODE: "razorpay" });
+    if (problem || !keySecret) {
       throw new GatewayError(
         "not_configured",
-        "Razorpay Live Mode keys are not allowed in this project (Test Mode only).",
-      );
-    }
-    if (!keyId.startsWith("rzp_test_") || !keySecret) {
-      throw new GatewayError(
-        "not_configured",
-        "Razorpay is not configured: set RAZORPAY_KEY_ID (rzp_test_...) and RAZORPAY_KEY_SECRET.",
+        "Payments are not configured correctly. Please contact support.",
+        problem ?? "RAZORPAY_KEY_SECRET is not set.",
       );
     }
     return { keyId, keySecret };
@@ -357,13 +391,85 @@ class RazorpayGateway implements PaymentGateway {
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!secret || !signature) return false; // fail closed
-    const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-    const a = Buffer.from(expected, "utf8");
-    const b = Buffer.from(signature.trim(), "utf8");
-    return a.length === b.length && timingSafeEqual(a, b);
+    return hmacMatches(process.env.RAZORPAY_WEBHOOK_SECRET, rawBody, signature);
   }
+
+  verifyCheckoutSignature(orderId: string, paymentId: string, signature: string | null): boolean {
+    return hmacMatches(process.env.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`, signature);
+  }
+
+  async fetchPayment(paymentId: string): Promise<GatewayPaymentInfo> {
+    if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      throw new GatewayError("rejected", "Invalid payment id.");
+    }
+    const data = await this.request(
+      "GET",
+      `/v1/payments/${encodeURIComponent(paymentId)}`,
+      "look up this payment",
+    );
+    const info = toPaymentInfo(data);
+    if (!info || info.id !== paymentId) {
+      throw new GatewayError(
+        "bad_response",
+        "The payment provider returned an unexpected response.",
+      );
+    }
+    return info;
+  }
+
+  async fetchOrderPayments(orderId: string): Promise<GatewayPaymentInfo[]> {
+    if (!/^order_[A-Za-z0-9]+$/.test(orderId)) {
+      throw new GatewayError("rejected", "Invalid order id.");
+    }
+    const data = await this.request(
+      "GET",
+      `/v1/orders/${encodeURIComponent(orderId)}/payments`,
+      "look up this order's payments",
+    );
+    if (!Array.isArray(data.items)) {
+      throw new GatewayError(
+        "bad_response",
+        "The payment provider returned an unexpected response.",
+      );
+    }
+    return (data.items as Record<string, unknown>[])
+      .map(toPaymentInfo)
+      .filter((p): p is GatewayPaymentInfo => p !== null)
+      .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  }
+}
+
+/** Constant-time check of a hex HMAC-SHA256. Fails closed when the secret or the signature is missing. */
+function hmacMatches(
+  secret: string | undefined,
+  message: string,
+  signature: string | null,
+): boolean {
+  if (!secret || !signature) return false;
+  const expected = createHmac("sha256", secret).update(message, "utf8").digest("hex");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(signature.trim(), "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function toPaymentInfo(p: Record<string, unknown>): GatewayPaymentInfo | null {
+  if (
+    typeof p.id !== "string" ||
+    typeof p.amount !== "number" ||
+    typeof p.currency !== "string" ||
+    typeof p.status !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: p.id,
+    orderId: typeof p.order_id === "string" ? p.order_id : null,
+    amountMinor: p.amount,
+    currency: p.currency,
+    status: p.status,
+    method: typeof p.method === "string" ? p.method : null,
+    createdAt: typeof p.created_at === "number" ? p.created_at : null,
+  };
 }
 
 function toRefundInfo(r: Record<string, unknown>): GatewayRefundInfo | null {
@@ -431,7 +537,7 @@ export function buildSimulatedWebhookPayload(
  * id and status, so the same fetched state is applied only once).
  */
 export function buildRefundEventPayload(
-  outcome: "processed" | "failed",
+  outcome: "created" | "processed" | "failed",
   r: {
     refundId: string;
     paymentId: string;
@@ -445,7 +551,7 @@ export function buildRefundEventPayload(
     eventId,
     payload: {
       entity: "event",
-      event: outcome === "processed" ? "refund.processed" : "refund.failed",
+      event: `refund.${outcome}`,
       contains: ["refund"],
       payload: {
         refund: {
@@ -455,7 +561,7 @@ export function buildRefundEventPayload(
             payment_id: r.paymentId,
             amount: r.amountMinor,
             currency: r.currency,
-            status: outcome,
+            status: outcome === "created" ? "pending" : outcome,
             receipt: r.receipt,
           },
         },

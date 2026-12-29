@@ -19,9 +19,10 @@
     "test": "node --env-file=.env.local scripts/test-db.mjs && node --env-file=.env.local ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@prisma/client": "^6.19.3",
     "maxmind": "^5.1.1",
-    "next": "^15.5.29",
+    "next": "^15.5.31",
     "next-auth": "^5.0.0-beta.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -33,7 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.6.2",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^15.5.29",
+    "eslint-config-next": "^15.5.31",
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "prisma": "^6.19.3",
@@ -44,5 +45,12 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.35"
+    },
+    "effect": "^3.22.6",
+    "deepmerge-ts": "^8.0.3"
   }
 }

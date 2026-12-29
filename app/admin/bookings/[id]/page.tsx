@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { markBookingReviewed, retryBookingRefund } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/admin";
 import { fmtDateTime, fmtMoney, holdExpired, REFUND_LABEL, STATUS_LABEL } from "@/lib/admin-format";
-import { getBookingDetail, getEventsForBooking } from "@/lib/admin-queries";
+import {
+  getBookingDetail,
+  getEmailFailuresForBooking,
+  getEventsForBooking,
+} from "@/lib/admin-queries";
 
 export default async function AdminBookingDetail({
   params,
@@ -17,7 +21,10 @@ export default async function AdminBookingDetail({
   await requireAdminPage(`/admin/bookings/${id}`);
   const b = await getBookingDetail(id);
   if (!b) notFound();
-  const events = await getEventsForBooking(b.id);
+  const [events, emailFailures] = await Promise.all([
+    getEventsForBooking(b.id),
+    getEmailFailuresForBooking(b.id),
+  ]);
 
   return (
     <>
@@ -184,6 +191,20 @@ export default async function AdminBookingDetail({
           </section>
         )}
       </div>
+
+      {emailFailures.length > 0 && (
+        <div className="adm-flagbox" role="alert" style={{ marginTop: 18 }}>
+          <strong>EMAIL NOT SENT</strong>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 20 }}>
+            {emailFailures.map((f) => (
+              <li key={f.id}>
+                {fmtDateTime(f.createdAt)} · {f.kind.replace(/_/g, " ")} to {f.toAddress}:{" "}
+                <small>{f.error}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <h2>Payment events</h2>
       {events.length === 0 ? (

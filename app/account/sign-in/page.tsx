@@ -21,7 +21,7 @@ export default async function SignInPage({
   const forBooking = redirectTo.includes("reserve=webinar");
 
   return (
-    <SiteShell>
+    <SiteShell session={null}>
       <main id="top" className="auth">
         <div className="wrap">
           <div className="auth-card">

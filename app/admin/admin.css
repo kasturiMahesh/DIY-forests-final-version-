@@ -89,6 +89,15 @@
   display: grid;
   gap: 8px;
 }
+.adm-who a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.adm-who a:hover,
+.adm-who a:focus-visible {
+  text-decoration-thickness: 2px;
+}
 .adm-who button {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.3);
