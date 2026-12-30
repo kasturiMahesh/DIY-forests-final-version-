@@ -129,8 +129,10 @@ sudo systemctl restart fail2ban
 step "App folder $APP_DIR"
 sudo install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$APP_DIR"
 install -d -m 750 "$APP_DIR/backups" "$APP_DIR/logs"
-# These come from the repository: always replaced with the copy being installed.
-install -m 644 "$SRC/docker-compose.yml" "$SRC/Caddyfile" "$APP_DIR/"
+install -d -m 755 "$APP_DIR/caddy"
+# These come from the repository: always replaced with the copy being installed (deploy.sh does the same).
+install -m 644 "$SRC/docker-compose.yml" "$APP_DIR/"
+install -m 644 "$SRC/Caddyfile" "$APP_DIR/caddy/"
 for f in "$SRC"/server/*.sh; do
   [ -e "$f" ] && install -m 755 "$f" "$APP_DIR/"
 done

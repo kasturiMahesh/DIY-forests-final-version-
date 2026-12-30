@@ -16,3 +16,6 @@ scripts/remote-src
 
 # MaxMind download artefacts left in the project root (binary, never commit)
 /GeoLite2-City*
+
+# Lightsail deploy settings on the laptop (server address, key path)
+/deploy/lightsail/deploy.env

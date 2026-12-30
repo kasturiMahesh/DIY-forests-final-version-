@@ -1,5 +1,5 @@
 # DIY Forests on one Amazon Lightsail instance: the app container behind Caddy (automatic https).
-# Lives in /opt/diyforests on the server, next to:
+# Lives in /opt/diyforests on the server, next to caddy/Caddyfile and:
 #   .env      server settings read by this file (APP_IMAGE, APP_TAG, SITE_ADDRESS, ...). Not secret.
 #   app.env   the app's environment (database URL, secrets). chmod 600. Never committed.
 # Guide: docs/DEPLOYMENT-LIGHTSAIL.md. Deploys change APP_TAG in .env (deploy/lightsail/server/release.sh).
@@ -47,7 +47,8 @@ services:
       SITE_ADDRESS: "${SITE_ADDRESS:?set SITE_ADDRESS in .env}"
       WWW_ADDRESS: "${WWW_ADDRESS:-}"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The folder, not the single file: a replaced Caddyfile is then seen by `caddy reload` (release.sh).
+      - ./caddy:/etc/caddy:ro
       - caddy-data:/data # certificates and keys: keep it (Let's Encrypt rate-limits re-issuing)
       - caddy-config:/config
     logging: *logging
