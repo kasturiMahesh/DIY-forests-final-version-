@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "delete-db-backups-after-30-days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "db/" },
+      "Expiration": { "Days": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# Nightly at 02:00 IST (the server runs on UTC: 20:30 UTC the evening before). Persistent: a run missed while the
+# server was off happens at the next boot. Check with: systemctl list-timers diyforests-backup.timer
+[Unit]
+Description=Nightly DIY Forests database backup at 02:00 IST
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
