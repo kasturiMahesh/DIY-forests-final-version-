@@ -31,6 +31,11 @@ describe("production startup guard", () => {
     assert.deepEqual(productionEnvProblems(good()), []);
   });
 
+  it("accepts an IAM user's key pair (Lightsail)", () => {
+    const env = { ...good(), AWS_ACCESS_KEY_ID: "AKIAEXAMPLE", AWS_SECRET_ACCESS_KEY: "s3cr3t" };
+    assert.deepEqual(productionEnvProblems(env), []);
+  });
+
   it("does nothing outside production", () => {
     assert.deepEqual(productionEnvProblems({ NODE_ENV: "development" }), []);
   });
@@ -49,6 +54,8 @@ describe("production startup guard", () => {
     ["no key secret", { RAZORPAY_KEY_SECRET: undefined }, /RAZORPAY_KEY_SECRET/],
     ["no TOTP key", { ADMIN_TOTP_KEY: undefined }, /ADMIN_TOTP_KEY must be set/],
     ["short TOTP key", { ADMIN_TOTP_KEY: "abc123" }, /ADMIN_TOTP_KEY must be 32 bytes/],
+    ["AWS key id without secret", { AWS_ACCESS_KEY_ID: "AKIAEXAMPLE" }, /set together/],
+    ["AWS secret without key id", { AWS_SECRET_ACCESS_KEY: "s3cr3t" }, /set together/],
   ] as const) {
     it(`refuses: ${what}`, () => {
       const problems = productionEnvProblems({ ...good(), ...change });
@@ -133,6 +140,15 @@ describe("client IP from X-Forwarded-For", () => {
   it("behind one proxy (the ALB) takes the entry the ALB appended, not a forged first entry", () => {
     assert.equal(ipFromForwardedFor("6.6.6.6, 203.0.113.9", 1), "203.0.113.9");
     assert.equal(ipFromForwardedFor("203.0.113.9", 1), "203.0.113.9");
+  });
+
+  it("behind Caddy (Lightsail): Caddy replaces the header with the one address it saw, IPv4 or IPv6", () => {
+    // What deploy/lightsail/Caddyfile sends, whatever the visitor put in X-Forwarded-For (checked against a real
+    // Caddy 2.11): a single bare address.
+    assert.equal(ipFromForwardedFor("203.0.113.9", 1), "203.0.113.9");
+    assert.equal(ipFromForwardedFor("2001:db8::7", 1), "2001:db8::7");
+    // If Caddy were ever configured to trust and append, the last entry would still be the visitor.
+    assert.equal(ipFromForwardedFor("6.6.6.6, 2001:db8::7", 1), "2001:db8::7");
   });
 
   it("with two trusted proxies takes the second entry from the end", () => {

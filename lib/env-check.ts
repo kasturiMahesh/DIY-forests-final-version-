@@ -102,8 +102,8 @@ export function productionEnvProblems(env: Env = process.env): string[] {
 
   if (env.AUTH_TRUST_HOST !== "true") {
     problems.push(
-      'AUTH_TRUST_HOST must be "true": the app runs behind the load balancer, which sets the Host and ' +
-        "X-Forwarded-* headers.",
+      'AUTH_TRUST_HOST must be "true": the app runs behind a proxy (the load balancer or Caddy), which sets ' +
+        "the Host and X-Forwarded-* headers.",
     );
   }
 
@@ -142,6 +142,16 @@ export function productionEnvProblems(env: Env = process.env): string[] {
     );
   } else if (/[\r\n]/.test(env.EMAIL_FROM)) {
     problems.push("EMAIL_FROM must be a single line.");
+  }
+
+  // AWS keys (Lightsail: an IAM user's key in app.env; ECS uses the task role and sets neither). Half a pair
+  // would make the SDK fail on the first email, long after the deploy looked fine.
+  const keyId = Boolean(env.AWS_ACCESS_KEY_ID?.trim());
+  const keySecret = Boolean(env.AWS_SECRET_ACCESS_KEY?.trim());
+  if (keyId !== keySecret) {
+    problems.push(
+      "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together (or both left out to use a role).",
+    );
   }
 
   // Admin two-step sign-in: the key that encrypts each admin's TOTP secret (lib/totp-key.ts).

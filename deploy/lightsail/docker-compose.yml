@@ -1,0 +1,65 @@
+# DIY Forests on one Amazon Lightsail instance: the app container behind Caddy (automatic https).
+# Lives in /opt/diyforests on the server, next to:
+#   .env      server settings read by this file (APP_IMAGE, APP_TAG, SITE_ADDRESS, ...). Not secret.
+#   app.env   the app's environment (database URL, secrets). chmod 600. Never committed.
+# Guide: docs/DEPLOYMENT-LIGHTSAIL.md. Deploys change APP_TAG in .env (deploy/lightsail/server/release.sh).
+name: diyforests
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  app:
+    image: "${APP_IMAGE:?set APP_IMAGE in .env}:${APP_TAG:?set APP_TAG in .env}"
+    restart: unless-stopped
+    env_file: ./app.env
+    # Not published on the host: only Caddy reaches it, over the compose network.
+    expose:
+      - "3000"
+    # Liveness only (never the database), like the load balancer check on ECS. 90 s for migrations at start.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    # tini forwards SIGTERM; give in-flight requests time to finish.
+    stop_grace_period: 30s
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:?set SITE_ADDRESS in .env}"
+      WWW_ADDRESS: "${WWW_ADDRESS:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates and keys: keep it (Let's Encrypt rate-limits re-issuing)
+      - caddy-config:/config
+    logging: *logging
+
+  # One-off database tools (backup-db.sh, restore-db.sh). Never started by `up`; run with `docker compose run`.
+  # Same major version as the Lightsail database (PG_MAJOR in .env), so pg_dump can read it.
+  pgtools:
+    image: "postgres:${PG_MAJOR:-16}"
+    profiles: ["tools"]
+    env_file: ./app.env
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:
