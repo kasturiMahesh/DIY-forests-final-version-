@@ -31,7 +31,7 @@ pgtools() {
 # Inside the container: $url = DATABASE_URL without Prisma's own parameters, $live = its database name,
 # $target_url = the same server and options with RESTORE_TARGET as the database.
 # shellcheck disable=SC2016 # expanded inside the container
-PREP='url=$(printf "%s" "$DATABASE_URL" | sed -E "s/([?&])(schema|connection_limit|pool_timeout|pgbouncer|statement_cache_size|socket_timeout|sslaccept)=[^&]*&?/\1/g; s/[?&]$//")
+PREP='url=$(printf "%s" "$DATABASE_URL" | sed -E "s/([?&])(schema|connection_limit|pool_timeout|pgbouncer|statement_cache_size|socket_timeout|sslaccept)=[^&]*&?/\1/g; s/[?&]$//"); case "$url" in *connect_timeout=*) ;; *"?"*) url="$url&connect_timeout=15" ;; *) url="$url?connect_timeout=15" ;; esac
 live=$(printf "%s" "$url" | sed -E "s#^[a-z]+://[^/]+/([^?]*).*#\1#")
 target_url=$(printf "%s" "$url" | sed -E "s#^([a-z]+://[^/]+/)[^?]*#\1$RESTORE_TARGET#")
 [ "$RESTORE_TARGET" != "$live" ] || { echo "restore-db: refusing: $RESTORE_TARGET is the database the app uses" >&2; exit 3; }'
