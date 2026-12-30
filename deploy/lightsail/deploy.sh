@@ -5,6 +5,7 @@
 #                                         ECR -> copy the server files -> switch the server to the new image and
 #                                         wait until /api/health/deep is 200 -> print the running version
 #   deploy/lightsail/deploy.sh rollback   switch the server back to the previous image (one command)
+#   deploy/lightsail/deploy.sh restart    recreate the app container after editing app.env on the server
 #   deploy/lightsail/deploy.sh status     what is running on the server
 #   deploy/lightsail/deploy.sh setup      first time only: copy deploy/lightsail to the server, run setup-server.sh
 #
@@ -127,10 +128,10 @@ rollback)
   ssh_target
   remote "$REMOTE_DIR/release.sh rollback"
   ;;
-status)
+restart | status)
   ssh_target
-  remote "$REMOTE_DIR/release.sh status"
+  remote "$REMOTE_DIR/release.sh $1"
   ;;
 setup) cmd_setup ;;
-*) die "usage: deploy.sh [deploy | rollback | status | setup]" ;;
+*) die "usage: deploy.sh [deploy | rollback | restart | status | setup]" ;;
 esac

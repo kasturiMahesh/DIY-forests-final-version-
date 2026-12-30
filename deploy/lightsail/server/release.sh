@@ -3,6 +3,7 @@
 #
 #   release.sh deploy <tag>   pull <APP_IMAGE>:<tag>, switch the app to it, wait until /api/health/deep is 200
 #   release.sh rollback       switch back to PREVIOUS_TAG (one command; the old image is kept on the server)
+#   release.sh restart        recreate the app container (after editing app.env) and wait until it is healthy
 #   release.sh status         running containers, current and previous tag, database health
 #
 # The current and previous tags are kept in /opt/diyforests/.env (APP_TAG, PREVIOUS_TAG). Migrations run when the
@@ -153,6 +154,15 @@ rollback)
   pull "$previous"
   switch_to "$previous" "$current"
   ;;
+restart)
+  log "recreating the app container (reads app.env again)"
+  compose up -d --force-recreate --no-deps app
+  if wait_healthy; then
+    print_version
+  else
+    die "the app is NOT healthy after the restart: check app.env (the log lines above name the problem)."
+  fi
+  ;;
 status)
   compose ps
   log "current: $(file_value APP_TAG .env)  previous: $(file_value PREVIOUS_TAG .env)"
@@ -160,6 +170,6 @@ status)
   [ -z "$(compose ps -q app)" ] || print_version
   ;;
 *)
-  die "unknown command '$cmd' (deploy <tag> | rollback | status)"
+  die "unknown command '$cmd' (deploy <tag> | rollback | restart | status)"
   ;;
 esac

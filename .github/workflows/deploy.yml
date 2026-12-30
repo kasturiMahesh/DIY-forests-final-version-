@@ -1,4 +1,6 @@
 # Deploy to AWS (ECS Express Mode, ap-south-1). Started by hand only: Actions -> Deploy to AWS -> Run workflow.
+# This is the ALTERNATIVE (ECS) path. The main path, Amazon Lightsail, deploys with deploy/lightsail/deploy.sh from a
+# laptop: docs/DEPLOYMENT-LIGHTSAIL.md. Do not run this workflow unless the site really runs on ECS.
 # Setup (OIDC role, repository variables, the "production" environment): docs/DEPLOYMENT.md, "Deploying from GitHub Actions".
 name: Deploy to AWS
 

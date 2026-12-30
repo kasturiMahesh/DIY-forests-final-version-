@@ -1,4 +1,9 @@
-# Deploying DIY Forests to AWS
+# Deploying DIY Forests to AWS: ECS Express Mode (alternative)
+
+> **The main way to deploy is now Amazon Lightsail: [DEPLOYMENT-LIGHTSAIL.md](DEPLOYMENT-LIGHTSAIL.md).** This guide
+> (ECS Express Mode, RDS) is kept as an alternative for when the site outgrows one server. The app and its image are
+> the same; only the hosting differs (here: task role instead of an IAM user's key, Parameter Store instead of
+> `app.env`, the AWS load balancer instead of Caddy).
 
 One Docker container on **ECS Express Mode** (Fargate, 0.5 vCPU, 1 GB, port 3000, 1 to 3 tasks) behind the HTTPS
 load balancer Express Mode creates, with **RDS PostgreSQL 16** for data and **SES** for email, all in **Mumbai

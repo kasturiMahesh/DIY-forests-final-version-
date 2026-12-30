@@ -3,7 +3,9 @@
 Next.js 15 (App Router) / React 19 / TypeScript / Tailwind frontend. Run the site with `npm install` then `npm run dev`
 (http://localhost:3000). The frontend works without any of the backend setup below.
 
-Deploying to AWS (ECS Express Mode, RDS, SES): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Deploying to AWS: **Amazon Lightsail** (one server with Docker and Caddy, a managed PostgreSQL database, SES) is the
+main path, see [docs/DEPLOYMENT-LIGHTSAIL.md](docs/DEPLOYMENT-LIGHTSAIL.md). ECS Express Mode with RDS is an
+alternative for more traffic: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Backend setup
 
@@ -59,7 +61,8 @@ npx tsx scripts/create-admin.ts      # or: npm run admin:create
 It asks for an email, optional name and a password (minimum 12 characters), then creates a user with role `ADMIN`. If the email already has an account, it makes that account an `ADMIN`
 and sets the new password instead (signing out its existing sessions), so it is safe to re-run.
 With `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` set, it asks nothing (used in the Docker image,
-see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin)).
+see [docs/DEPLOYMENT-LIGHTSAIL.md](docs/DEPLOYMENT-LIGHTSAIL.md#first-admin-and-two-step-sign-in), or
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#creating-the-first-admin) on ECS).
 
 `npm run admin:list` lists the admin accounts. `ADMIN_EMAIL=... npm run admin:remove` turns that admin back into a
 customer and signs out its sessions (it refuses to remove the last admin). See
