@@ -243,7 +243,9 @@ At your domain's DNS provider:
 | A    | `@` (the bare domain) | `<STATIC_IP>` |
 | A    | `www` (optional)      | `<STATIC_IP>` |
 
-Delete any other A or AAAA records for those names (for example a registrar's parking page). Check with
+Delete any other A or AAAA records for those names (for example a registrar's parking page). Do not add an AAAA
+(IPv6) record: Docker hands IPv6 connections to the containers through a proxy that hides the visitor's address, so
+every IPv6 visitor would look like one address to the rate limits. Check with
 `nslookup <DOMAIN>`: it must answer `<STATIC_IP>` before the first deploy, because Caddy asks Let's Encrypt for the
 certificate when it starts. With the `www` record, set `WWW_ADDRESS=www.<DOMAIN>` in the server's `.env` (next
 section): Caddy then gets a certificate for it too and redirects it to `<DOMAIN>`.
