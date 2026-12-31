@@ -328,25 +328,26 @@ One `NAME=value` per line, no quotes needed, no spaces around `=`. Generate each
 in; never send them anywhere else. **Secret** means: anyone who has it can take over the site, the database, payments
 or email. Keep a copy in your password manager.
 
-| Name                      | Secret | What to put                                                                                                                                                                                   |
-| ------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | yes    | `postgresql://dbmasteruser:<db password>@<db endpoint>:5432/diyforests?schema=public&sslmode=require`. The database must not be public, and `sslmode=require` keeps the connection encrypted. |
-| `NEXTAUTH_SECRET`         | yes    | `openssl rand -base64 32`. Signs every sign-in. Changing it signs everyone out and voids password-reset links.                                                                                |
-| `NEXTAUTH_URL`            | no     | `https://<DOMAIN>`, no trailing slash. Used in emails and by sign-in.                                                                                                                         |
-| `AUTH_TRUST_HOST`         | no     | `true`. Required: Caddy sits in front and tells the app the real host and that the visitor used https.                                                                                        |
-| `TRUSTED_PROXY_HOPS`      | no     | `1` (Caddy). The visitor's address for rate limits comes from what Caddy saw. Do not change it unless you put another proxy in front.                                                         |
-| `ADMIN_TOTP_KEY`          | yes    | `openssl rand -hex 32`. Encrypts the admins' authenticator secrets. **Back it up**: if it is lost or changed, every admin must run `admin:reset-2fa` and set up two-step sign-in again.       |
-| `PAYMENT_GATEWAY_MODE`    | no     | `razorpay`. Required in production.                                                                                                                                                           |
-| `RAZORPAY_ALLOW_LIVE`     | no     | `false` until you take real money ([Switching to live payments](#switching-to-live-payments)).                                                                                                |
-| `RAZORPAY_KEY_ID`         | no     | Razorpay Dashboard → Account & Settings → API Keys, the **Test Mode** key (`rzp_test_...`). Also sent to browsers.                                                                            |
-| `RAZORPAY_KEY_SECRET`     | yes    | The key secret shown with it (once).                                                                                                                                                          |
-| `RAZORPAY_WEBHOOK_SECRET` | yes    | `openssl rand -hex 24`. You type the same value when adding the webhook in Razorpay ([Razorpay webhook](#razorpay-webhook)). Without it every webhook is rejected.                            |
-| `EMAIL_TRANSPORT`         | no     | `ses`. Required in production.                                                                                                                                                                |
-| `EMAIL_FROM`              | no     | `DIY Forests <bookings@<DOMAIN>>`: an address at the verified SES domain.                                                                                                                     |
-| `AWS_REGION`              | no     | `ap-south-1` (SES and the backup bucket are there).                                                                                                                                           |
-| `AWS_ACCESS_KEY_ID`       | yes    | The `diyforests-server` IAM user's access key id. The app sends email with it; the server scripts pull the image and upload backups with it.                                                  |
-| `AWS_SECRET_ACCESS_KEY`   | yes    | Its secret access key. Both must be set, or the app refuses to start.                                                                                                                         |
-| `SUPPORT_INBOX_EMAIL`     | no     | Where contact-form messages go (default `clients@afforestt.com`).                                                                                                                             |
+| Name                      | Secret | What to put                                                                                                                                                                                                                                                |
+| ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | yes    | `postgresql://dbmasteruser:<db password>@<db endpoint>:5432/diyforests?schema=public&sslmode=require`. The database must not be public, and `sslmode=require` keeps the connection encrypted.                                                              |
+| `NEXTAUTH_SECRET`         | yes    | `openssl rand -base64 32`. Signs every sign-in. Changing it signs everyone out and voids password-reset links.                                                                                                                                             |
+| `NEXTAUTH_URL`            | no     | `https://<DOMAIN>`, no trailing slash. Used in emails and by sign-in.                                                                                                                                                                                      |
+| `AUTH_TRUST_HOST`         | no     | `true`. Required: Caddy sits in front and tells the app the real host and that the visitor used https.                                                                                                                                                     |
+| `TRUSTED_PROXY_HOPS`      | no     | `1` (Caddy). The visitor's address for rate limits comes from what Caddy saw. Do not change it unless you put another proxy in front.                                                                                                                      |
+| `ADMIN_TWO_STEP`          | no     | `off` for launch: admins sign in with the password only. `on` requires an authenticator code as well ([Turning two-step sign-in on](#turning-two-step-sign-in-on)).                                                                                        |
+| `ADMIN_TOTP_KEY`          | yes    | Only when `ADMIN_TWO_STEP=on` (leave it commented out until then). `openssl rand -hex 32`. Encrypts the admins' authenticator secrets. **Back it up**: if it is lost or changed, every admin must run `admin:reset-2fa` and set up two-step sign-in again. |
+| `PAYMENT_GATEWAY_MODE`    | no     | `razorpay`. Required in production.                                                                                                                                                                                                                        |
+| `RAZORPAY_ALLOW_LIVE`     | no     | `false` until you take real money ([Switching to live payments](#switching-to-live-payments)).                                                                                                                                                             |
+| `RAZORPAY_KEY_ID`         | no     | Razorpay Dashboard → Account & Settings → API Keys, the **Test Mode** key (`rzp_test_...`). Also sent to browsers.                                                                                                                                         |
+| `RAZORPAY_KEY_SECRET`     | yes    | The key secret shown with it (once).                                                                                                                                                                                                                       |
+| `RAZORPAY_WEBHOOK_SECRET` | yes    | `openssl rand -hex 24`. You type the same value when adding the webhook in Razorpay ([Razorpay webhook](#razorpay-webhook)). Without it every webhook is rejected.                                                                                         |
+| `EMAIL_TRANSPORT`         | no     | `ses`. Required in production.                                                                                                                                                                                                                             |
+| `EMAIL_FROM`              | no     | `DIY Forests <bookings@<DOMAIN>>`: an address at the verified SES domain.                                                                                                                                                                                  |
+| `AWS_REGION`              | no     | `ap-south-1` (SES and the backup bucket are there).                                                                                                                                                                                                        |
+| `AWS_ACCESS_KEY_ID`       | yes    | The `diyforests-server` IAM user's access key id. The app sends email with it; the server scripts pull the image and upload backups with it.                                                                                                               |
+| `AWS_SECRET_ACCESS_KEY`   | yes    | Its secret access key. Both must be set, or the app refuses to start.                                                                                                                                                                                      |
+| `SUPPORT_INBOX_EMAIL`     | no     | Where contact-form messages go (default `clients@afforestt.com`).                                                                                                                                                                                          |
 
 Never set `LOCAL_PRODUCTION_CHECK` on the server (it is only for running the image on a laptop; with a real domain
 the app refuses to start). The image sets `NODE_ENV`, `PORT` and `HOSTNAME` itself.
@@ -390,17 +391,36 @@ ssh -i ~/.ssh/LightsailDefaultKey-ap-south-1.pem ubuntu@<STATIC_IP>
 ```
 
 It asks for the email, a name and the password (twice, hidden; at least 12 characters). The password is never shown
-or stored in the shell history. Then in a browser:
+or stored in the shell history. Then sign in at `https://<DOMAIN>/account/sign-in` with that email and password.
 
-1. Sign in at `https://<DOMAIN>/account/sign-in` with that email and password.
-2. The **two-step setup** page shows a QR code. Scan it with an authenticator app (Google Authenticator, Microsoft
-   Authenticator, 1Password, ...) and type the 6-digit code.
-3. Save the **10 recovery codes** it shows once (password manager or printed). Each works once if the phone is lost.
+**Two-step sign-in is off for launch** (`ADMIN_TWO_STEP=off` in `app.env`): the password alone opens the admin
+portal, so give each admin a long, unique password. The app prints one line at every start while it is off:
+`[startup] WARNING: Admin two-step sign-in is OFF (ADMIN_TWO_STEP).` Admin sign-ins are still recorded in
+**Admin → Activity**, and the role is still checked on every admin request (`admin:remove` locks someone out at
+once).
 
-From then on every admin sign-in asks for the code. The other admin commands, all on the server:
+### Turning two-step sign-in on
+
+1. On your laptop: `openssl rand -hex 32`. Save the value in your password manager (losing it later means every
+   admin has to set up again).
+2. On the server, in `/opt/diyforests/app.env`: set `ADMIN_TOTP_KEY=<that value>` (uncomment the line) and
+   `ADMIN_TWO_STEP=on`.
+3. From your laptop: `deploy/lightsail/deploy.sh restart`. The startup warning line is gone.
+4. Every admin is signed out of the admin portal and signs in again. At that sign-in:
+   - The **two-step setup** page shows a QR code. Scan it with an authenticator app (Google Authenticator,
+     Microsoft Authenticator, 1Password, ...) and type the 6-digit code.
+   - Save the **10 recovery codes** it shows once (password manager or printed). Each works once if the phone is
+     lost.
+
+   An admin who had set it up before (it was on earlier, with the same `ADMIN_TOTP_KEY`) just enters a code.
+
+From then on every admin sign-in asks for the code. To turn it off again, set `ADMIN_TWO_STEP=off` and restart;
+nothing is deleted, so turning it back on later asks for the same authenticators.
+
+The other admin commands, all on the server:
 
 ```sh
-/opt/diyforests/admin.sh admin:list                 # every admin, last sign-in, 2FA on/off
+/opt/diyforests/admin.sh admin:list                 # every admin, last sign-in, 2FA set up or not
 /opt/diyforests/admin.sh admin:remove               # asks for the email; that account becomes a normal customer
 /opt/diyforests/admin.sh admin:reset-2fa            # lost phone and recovery codes: set up again at next sign-in
 ```
@@ -635,8 +655,8 @@ About 20 minutes, on the first working day of the month:
       comes back by itself within a minute.
 - [ ] **Caddy**: `cd /opt/diyforests && docker compose pull caddy && docker compose up -d caddy`.
 - [ ] **Disk**: `df -h /` below 70% (`docker system df` shows what Docker uses).
-- [ ] **Admins**: `/opt/diyforests/admin.sh admin:list`: everyone still needs access, everyone has 2FA on. Glance
-      at **Admin → Activity** for anything unexpected.
+- [ ] **Admins**: `/opt/diyforests/admin.sh admin:list`: everyone still needs access (and, once two-step sign-in
+      is on, everyone has 2FA on). Glance at **Admin → Activity** for anything unexpected.
 - [ ] **SSH**: `sudo fail2ban-client status sshd` (bans are normal: bots); the Lightsail SSH rule still lists only your
       IP.
 - [ ] **SES**: Account dashboard bounce and complaint rates low (under 2% and 0.1%).

@@ -1,10 +1,11 @@
 // POST /api/account/two-factor { code }: an admin's second sign-in step. Setup (first time: the code confirms the
 // new authenticator, and the answer carries the 10 recovery codes, once) or a normal sign-in (authenticator code or
 // recovery code). Which one is decided on the server from the account's state, never by the browser.
-// Codes are never logged.
+// Codes are never logged. While ADMIN_TWO_STEP is off (lib/admin-two-step.ts) this route does not exist: 404.
 import { NextResponse } from "next/server";
 import { lookupAdmin } from "@/lib/admin";
 import { confirmSetup, verifySecondStep } from "@/lib/admin-two-factor";
+import { adminTwoStepEnabled } from "@/lib/admin-two-step";
 import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -15,6 +16,7 @@ const reply = (body: Record<string, unknown>, status = 200) =>
   NextResponse.json(body, { status, headers: noStore });
 
 export async function POST(request: Request) {
+  if (!adminTwoStepEnabled()) return reply({ ok: false, message: "Not found." }, 404);
   // JSON only: a cross-site HTML form cannot send this content type, so it cannot post here with the cookie.
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return reply({ ok: false, message: "Unsupported request." }, 415);

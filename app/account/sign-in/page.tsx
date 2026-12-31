@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignInForm } from "@/components/account/SignInForm";
 import { SiteShell } from "@/components/SiteShell";
+import { adminTwoStepEnabled } from "@/lib/admin-two-step";
 import { auth } from "@/lib/auth";
 import { safeRedirect } from "@/lib/auth-routes";
 
@@ -32,7 +33,7 @@ export default async function SignInPage({
                 ? "Sign in to reserve your seat at the monthly webinar."
                 : "Welcome back. Sign in to see your bookings."}
             </p>
-            <SignInForm redirectTo={redirectTo} />
+            <SignInForm redirectTo={redirectTo} adminTwoStep={adminTwoStepEnabled()} />
           </div>
         </div>
       </main>

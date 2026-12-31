@@ -6,10 +6,13 @@
 //
 // An admin also needs this sign-in's second step (authenticator or recovery code, lib/admin-two-factor.ts) before
 // any admin page, route or action works. Until then pages redirect to the two-step page; routes and actions refuse.
+// That second step applies only while ADMIN_TWO_STEP=on (lib/admin-two-step.ts); when it is off, the database role
+// check below is the whole gate.
 import { forbidden, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 import { secondStepState } from "./admin-two-factor";
+import { adminTwoStepEnabled } from "./admin-two-step";
 import { auth } from "./auth";
 import { signInUrl, twoFactorUrl } from "./auth-routes";
 import { prisma } from "./prisma";
@@ -52,6 +55,7 @@ export async function adminLookupFor(session: Session | null): Promise<AdminLook
   });
   if (!user || user.role !== "ADMIN") return { state: "not-admin" };
   const admin = { id: user.id, email: user.email, name: user.name };
+  if (!adminTwoStepEnabled()) return { state: "admin", admin }; // ADMIN_TWO_STEP off: the password is enough
   const second = await secondStepState(user.id, session?.adminSignInId);
   if (second.state !== "verified") return { state: "second-step", step: second.state, admin };
   return { state: "admin", admin };

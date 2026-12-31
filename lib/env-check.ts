@@ -6,6 +6,11 @@
 // (NODE_ENV=production against a local database) with the simulated payment gateway and file email. It is
 // honoured only when the site URL is http(s)://localhost or 127.0.0.1, so it cannot switch those on in a real
 // deployment: there, setting it is itself a startup error.
+import {
+  ADMIN_TWO_STEP_OFF_WARNING,
+  adminTwoStepEnabled,
+  adminTwoStepProblem,
+} from "./admin-two-step";
 import { totpKeyProblem } from "./totp-key";
 
 type Env = NodeJS.ProcessEnv;
@@ -154,11 +159,28 @@ export function productionEnvProblems(env: Env = process.env): string[] {
     );
   }
 
-  // Admin two-step sign-in: the key that encrypts each admin's TOTP secret (lib/totp-key.ts).
-  const totpProblem = totpKeyProblem(env);
-  if (totpProblem) problems.push(totpProblem);
+  // Admin two-step sign-in (lib/admin-two-step.ts). Only when it is on: the key that encrypts each admin's TOTP
+  // secret (lib/totp-key.ts). Off is allowed; productionEnvWarnings() says so at startup.
+  const twoStepProblem = adminTwoStepProblem(env);
+  if (twoStepProblem) problems.push(twoStepProblem);
+  else if (adminTwoStepEnabled(env)) {
+    const totpProblem = totpKeyProblem(env);
+    if (totpProblem) problems.push(totpProblem);
+  }
 
   return problems;
+}
+
+/**
+ * Settings that are allowed but worth a line in the production log (empty outside production). The app still
+ * starts. Never includes a secret's value.
+ */
+export function productionEnvWarnings(env: Env = process.env): string[] {
+  if (env.NODE_ENV !== "production") return [];
+  const warnings: string[] = [];
+  if (!adminTwoStepProblem(env) && !adminTwoStepEnabled(env))
+    warnings.push(ADMIN_TWO_STEP_OFF_WARNING);
+  return warnings;
 }
 
 /**

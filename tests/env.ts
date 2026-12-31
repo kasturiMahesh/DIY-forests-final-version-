@@ -18,5 +18,7 @@ process.env.PAYMENT_GATEWAY_MODE = "simulated";
 process.env.NEXTAUTH_URL = "http://localhost:3000";
 // A fixed key for encrypting admins' TOTP secrets in tests (never a real one).
 process.env.ADMIN_TOTP_KEY = "a1".repeat(32);
+// The two-step tests run with admin two-step sign-in ON; tests/admin-two-step-switch.test.ts switches it off.
+process.env.ADMIN_TWO_STEP = "on";
 export const OUTBOX = path.join(process.cwd(), "tmp", `test-emails-${process.pid}`);
 process.env.EMAIL_OUTBOX_DIR = OUTBOX;

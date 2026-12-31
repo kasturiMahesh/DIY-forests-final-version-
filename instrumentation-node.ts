@@ -2,7 +2,8 @@
 // Next.js keeps serving (every request a 500) if this hook merely throws, so a bad production config
 // logs the reason and exits the process: the deploy fails instead of limping along.
 export async function registerNode() {
-  const { assertProductionEnv, paymentModeLabel } = await import("./lib/env-check");
+  const { assertProductionEnv, paymentModeLabel, productionEnvWarnings } =
+    await import("./lib/env-check");
   try {
     assertProductionEnv();
   } catch (err) {
@@ -12,6 +13,7 @@ export async function registerNode() {
   // Once per server start. Says which mode, never a key.
   const mode = paymentModeLabel();
   console.log(`[startup] payments: ${mode}${mode === "razorpay live" ? " (REAL MONEY)" : ""}`);
+  for (const w of productionEnvWarnings()) console.warn(`[startup] WARNING: ${w}`);
 
   // Open the database connection now, so the first /api/health/deep check (2-second budget) does not
   // also pay for loading the Prisma engine. A failure here is not fatal: /api/health/deep reports it.

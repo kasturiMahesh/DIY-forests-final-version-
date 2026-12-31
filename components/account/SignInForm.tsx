@@ -6,7 +6,14 @@ import { getSession, signIn } from "next-auth/react";
 import { ADMIN_PATH, forgotUrl, signUpUrl, twoFactorUrl } from "@/lib/auth-routes";
 import { AuthField } from "./AuthField";
 
-export function SignInForm({ redirectTo }: { redirectTo: string }) {
+/** adminTwoStep: ADMIN_TWO_STEP is on (read on the server by the sign-in page), so admins go to the code page next. */
+export function SignInForm({
+  redirectTo,
+  adminTwoStep,
+}: {
+  redirectTo: string;
+  adminTwoStep: boolean;
+}) {
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -30,11 +37,15 @@ export function SignInForm({ redirectTo }: { redirectTo: string }) {
         setBusy(false);
         return;
       }
-      // Admins have a second step (an authenticator code) before the admin portal works; customers go straight on.
+      // Admins go to the admin portal, through the second step (an authenticator code) when ADMIN_TWO_STEP is on;
+      // customers go straight on.
       const session = await getSession();
+      const adminTo = redirectTo === "/" ? ADMIN_PATH : redirectTo;
       window.location.assign(
         session?.user?.role === "ADMIN"
-          ? twoFactorUrl(redirectTo === "/" ? ADMIN_PATH : redirectTo)
+          ? adminTwoStep
+            ? twoFactorUrl(adminTo)
+            : adminTo
           : redirectTo,
       );
     } catch {

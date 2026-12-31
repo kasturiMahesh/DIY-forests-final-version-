@@ -6,8 +6,10 @@ import {
   isLocalProductionCheck,
   paymentModeLabel,
   productionEnvProblems,
+  productionEnvWarnings,
   razorpayKeyProblems,
 } from "../lib/env-check";
+import { adminTwoStepEnabled } from "../lib/admin-two-step";
 import { ipFromForwardedFor, trustedProxyHops } from "../lib/request-ip";
 
 /** A complete, valid production environment. Tests change one thing at a time. */
@@ -23,6 +25,7 @@ const good = (): NodeJS.ProcessEnv => ({
   RAZORPAY_WEBHOOK_SECRET: "whsec",
   EMAIL_TRANSPORT: "ses",
   EMAIL_FROM: "DIY Forests <bookings@diyforests.example>",
+  ADMIN_TWO_STEP: "on",
   ADMIN_TOTP_KEY: "0f".repeat(32),
 });
 
@@ -166,5 +169,51 @@ describe("client IP from X-Forwarded-For", () => {
     assert.equal(trustedProxyHops({}), 1);
     assert.equal(trustedProxyHops({ TRUSTED_PROXY_HOPS: "0" }), 0);
     assert.equal(trustedProxyHops({ TRUSTED_PROXY_HOPS: "9" }), 1);
+  });
+});
+
+describe("ADMIN_TWO_STEP (admin two-step sign-in switch)", () => {
+  const WARNING = "Admin two-step sign-in is OFF (ADMIN_TWO_STEP).";
+  const off = (): NodeJS.ProcessEnv => ({
+    ...good(),
+    ADMIN_TWO_STEP: "off",
+    ADMIN_TOTP_KEY: undefined,
+  });
+
+  it("is off unless it is exactly on (any letter case)", () => {
+    assert.equal(adminTwoStepEnabled({}), false);
+    assert.equal(adminTwoStepEnabled({ ADMIN_TWO_STEP: "off" }), false);
+    assert.equal(adminTwoStepEnabled({ ADMIN_TWO_STEP: "on" }), true);
+    assert.equal(adminTwoStepEnabled({ ADMIN_TWO_STEP: " ON " }), true);
+    assert.equal(adminTwoStepEnabled({ ADMIN_TWO_STEP: "true" }), false);
+  });
+
+  it("off (or unset): starts without ADMIN_TOTP_KEY, with one warning line", () => {
+    assert.deepEqual(productionEnvProblems(off()), []);
+    assert.doesNotThrow(() => assertProductionEnv(off()));
+    const unset = { ...off(), ADMIN_TWO_STEP: undefined };
+    assert.deepEqual(productionEnvProblems(unset), []);
+    assert.deepEqual(productionEnvWarnings(off()), [WARNING]);
+    assert.deepEqual(productionEnvWarnings(unset), [WARNING]);
+  });
+
+  it("on: refuses to start without a valid ADMIN_TOTP_KEY, and no warning", () => {
+    const on = { ...off(), ADMIN_TWO_STEP: "on" };
+    assert.ok(productionEnvProblems(on).some((p) => /ADMIN_TOTP_KEY must be set/.test(p)));
+    assert.throws(() => assertProductionEnv(on), /ADMIN_TOTP_KEY must be set/);
+    assert.deepEqual(productionEnvProblems({ ...on, ADMIN_TOTP_KEY: "0f".repeat(32) }), []);
+    assert.deepEqual(productionEnvWarnings({ ...on, ADMIN_TOTP_KEY: "0f".repeat(32) }), []);
+  });
+
+  it("refuses any other value instead of quietly treating it as off", () => {
+    const problems = productionEnvProblems({ ...off(), ADMIN_TWO_STEP: "yes" });
+    assert.ok(
+      problems.some((p) => /ADMIN_TWO_STEP must be "on" or "off"/.test(p)),
+      problems.join(" | "),
+    );
+  });
+
+  it("no warning outside production", () => {
+    assert.deepEqual(productionEnvWarnings({ NODE_ENV: "development" }), []);
   });
 });

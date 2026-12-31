@@ -68,8 +68,8 @@ see [docs/DEPLOYMENT-LIGHTSAIL.md](docs/DEPLOYMENT-LIGHTSAIL.md#first-admin-and-
 customer and signs out its sessions (it refuses to remove the last admin). See
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#listing-and-removing-admins).
 
-Admins sign in with a password and a code from an authenticator app: the first admin sign-in shows a setup page
-(QR code, then 10 one-time recovery codes). `ADMIN_EMAIL=... npm run admin:reset-2fa` clears it for an admin who lost
+Admins sign in with a password and, when `ADMIN_TWO_STEP=on` (off by default for now), a code from an authenticator
+app: the first admin sign-in then shows a setup page (QR code, then 10 one-time recovery codes). `ADMIN_EMAIL=... npm run admin:reset-2fa` clears it for an admin who lost
 their phone. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#admin-two-step-sign-in).
 
 What admins do (sign-ins, refunds, session and support changes) is recorded; **Admin → Activity** shows the latest 200.

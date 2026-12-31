@@ -2,8 +2,9 @@
 // 64 hex characters or base64). A database dump alone therefore does not reveal anyone's authenticator secret.
 // Stored format: "v1.<iv>.<auth tag>.<ciphertext>" (base64url). Never logs the key, a secret or a code.
 //
-// ADMIN_TOTP_KEY is required in production (lib/env-check.ts). In development and tests, if it is not set, a key
-// is derived from NEXTAUTH_SECRET so local sign-in works without extra setup. Changing the key makes every stored
+// ADMIN_TOTP_KEY is required in production while ADMIN_TWO_STEP=on (lib/env-check.ts, lib/admin-two-step.ts). In
+// development and tests, if it is not set, a key is derived from NEXTAUTH_SECRET so local sign-in works without
+// extra setup. Changing the key makes every stored
 // secret unreadable: those admins then need `npm run admin:reset-2fa`.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 

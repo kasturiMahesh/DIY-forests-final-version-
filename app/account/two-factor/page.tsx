@@ -5,6 +5,7 @@ import { TwoFactorForm } from "@/components/account/TwoFactorForm";
 import { SiteShell } from "@/components/SiteShell";
 import { lookupAdmin } from "@/lib/admin";
 import { pendingSetup } from "@/lib/admin-two-factor";
+import { adminTwoStepEnabled } from "@/lib/admin-two-step";
 import { auth, signOut } from "@/lib/auth";
 import { ADMIN_PATH, safeRedirect, signInUrl, twoFactorUrl } from "@/lib/auth-routes";
 import { groupSecret } from "@/lib/totp";
@@ -23,7 +24,11 @@ async function signOutAndRestart() {
   await signOut({ redirectTo: signInUrl(ADMIN_PATH) });
 }
 
-/** Admins only. First time: set up an authenticator app. Afterwards: the code prompt after every password sign-in. */
+/**
+ * Admins only. First time: set up an authenticator app. Afterwards: the code prompt after every password sign-in.
+ * While ADMIN_TWO_STEP is off there is nothing to do here: straight on to where the admin was going (the admin
+ * portal by default), which checks the role itself.
+ */
 export default async function TwoFactorPage({
   searchParams,
 }: {
@@ -34,6 +39,7 @@ export default async function TwoFactorPage({
     Array.isArray(sp.redirect) ? sp.redirect[0] : sp.redirect,
     ADMIN_PATH,
   );
+  if (!adminTwoStepEnabled()) redirect(redirectTo);
   const who = await lookupAdmin();
   if (who.state === "anonymous") redirect(signInUrl(twoFactorUrl(redirectTo)));
   if (who.state === "not-admin") redirect("/");
