@@ -44,7 +44,7 @@ export default function WebinarPage() {
             <div className="wrap hero-grid">
               <div className="hero-copy-wrap">
                 <span className="eyebrow">DIY Forests · Live online</span>
-                <h1>Learn to Grow a Forest</h1>
+                <h1>Learn How to Grow a Forest</h1>
                 <p className="hero-subheading">A simple introduction to growing native forests.</p>
                 <p className="hero-copy">
                   Explore the basics of the Miyawaki Method through practical examples before

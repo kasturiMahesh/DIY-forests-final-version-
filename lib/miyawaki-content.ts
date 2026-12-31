@@ -43,7 +43,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
   {
     src: "/images/miyawaki/akira-miyawaki-2019.webp",
     alt: "Close-up portrait of an elderly man with a shaved head, wearing a lime-green jacket over a pink shirt.",
-    caption: "Akira Miyawaki in 2019.",
+    caption: "Dr. Akira Miyawaki in 2019.",
     fit: "contain",
     width: 560,
     height: 752,
@@ -52,7 +52,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
     src: "/images/miyawaki/miyawaki-2019-group.webp",
     alt: "A seated elderly man in a lime-green jacket at a table, with four colleagues standing behind him in a room with a window.",
     caption:
-      "Akira Miyawaki with colleagues in 2019 (the photographer's description names Kiyokazu Kasayama, M. R. Hari, Kouto Nakamura and Kazue Fujiwara).",
+      "Dr. Akira Miyawaki with colleagues in 2019 (the photographer's description names Kiyokazu Kasayama, M. R. Hari, Kouto Nakamura and Kazue Fujiwara).",
     fit: "cover",
     position: "50% 25%",
     width: 1600,
@@ -71,7 +71,7 @@ export const MIYAWAKI_SLIDES: MiyawakiSlide[] = [
     src: "/images/miyawaki/miyawaki-2007-planting.webp",
     alt: "A man in a wide-brimmed hat walking along a path beside palm trees and young plantings, with other people at a tree-planting event behind him.",
     caption:
-      "Akira Miyawaki in 2007, supervising the planting of native trees and vegetation at Kii-Tanabe, as described by the photographer.",
+      "Dr. Akira Miyawaki in 2007, supervising the planting of native trees and vegetation at Kii-Tanabe, as described by the photographer.",
     fit: "native",
     width: 200,
     height: 230,
@@ -135,7 +135,7 @@ export const MIYAWAKI_FACTS: { label: string; value: string }[] = [
     value:
       "Professor emeritus, Yokohama National University; director, Japanese Center for International Studies in Ecology",
   },
-  { label: "Known for", value: "The Miyawaki method and the “Miyawaki forests” it inspired" },
+  { label: "Known for", value: "The Miyawaki Method and the “Miyawaki forests” it inspired" },
 ];
 
 export const MIYAWAKI_BIOGRAPHY: string[] = [
@@ -144,7 +144,7 @@ export const MIYAWAKI_BIOGRAPHY: string[] = [
 ];
 
 export const MIYAWAKI_METHOD_INTRO: string[] = [
-  "The Miyawaki method restores native forest by planting many native species, very close together, in a mix modelled on the natural forest of the site. Miyawaki developed and refined it from the 1970s, after noticing that the trees growing around Japanese temples, shrines and cemeteries, protected for generations by tradition, were relicts of the original forest.",
+  "The Miyawaki Method restores native forest by planting many native species, very close together, in a mix modelled on the natural forest of the site. Dr. Miyawaki developed and refined it from the 1970s, after noticing that the trees growing around Japanese temples, shrines and cemeteries, protected for generations by tradition, were relicts of the original forest.",
   "He argued that most Japanese forests were dominated by timber species such as cedar and cypress rather than native vegetation, and calculated that only about 0.06% of the country’s forests were indigenous.",
 ];
 

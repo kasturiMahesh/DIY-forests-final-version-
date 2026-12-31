@@ -306,7 +306,8 @@ export interface SupportEmailData {
 }
 
 /** Where contact-form notifications go. */
-export const supportInbox = () => process.env.SUPPORT_INBOX_EMAIL?.trim() || "afforestt@gmail.com";
+export const supportInbox = () =>
+  process.env.SUPPORT_INBOX_EMAIL?.trim() || "clients@afforestt.com";
 
 /** Acknowledgement to the customer who sent the contact form. */
 export function sendSupportAcknowledgement(r: SupportEmailData): Promise<boolean> {

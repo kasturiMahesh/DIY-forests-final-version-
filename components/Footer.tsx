@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useHomePrefix } from "@/lib/use-home-prefix";
-import { CONTACT_PATH, HELP_PATH, REFUND_POLICY_PATH } from "@/lib/support-info";
+import {
+  CONTACT_PATH,
+  HELP_PATH,
+  REFUND_POLICY_PATH,
+  SUPPORT_EMAIL,
+  SUPPORT_PHONE_DISPLAY,
+  SUPPORT_PHONE_TEL,
+} from "@/lib/support-info";
 import { BrandMark } from "./Icons";
 
 export function Footer() {
@@ -22,9 +29,17 @@ export function Footer() {
           </div>
           <p>
             DIY Forests is the training platform from Afforestt, who have been growing native
-            forests using the Miyawaki method since 2011, founded by Shubhendu Sharma. Headquartered
+            forests using the Miyawaki Method since 2011, founded by Shubhendu Sharma. Headquartered
             in Kashipur, Uttarakhand — our mission is to bring back lost native forests.
           </p>
+          <ul className="foot-contact">
+            <li>
+              Email: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+            </li>
+            <li>
+              Phone: <a href={`tel:${SUPPORT_PHONE_TEL}`}>{SUPPORT_PHONE_DISPLAY}</a>
+            </li>
+          </ul>
         </div>
         <div>
           <h4>Explore</h4>
@@ -65,9 +80,9 @@ export function Footer() {
       <div className="wrap foot-bottom">
         {/* PLACEHOLDER copy: owner to replace with approved company wording. */}
         <span>
-          © 2026 DIY Forests. Helping people grow native forests using the Miyawaki method.
+          © 2026 DIY Forests. Helping people grow native forests using the Miyawaki Method.
         </span>
-        <span>Made with the Miyawaki method in mind 🌱</span>
+        <span>Made with the Miyawaki Method in mind 🌱</span>
       </div>
     </footer>
   );

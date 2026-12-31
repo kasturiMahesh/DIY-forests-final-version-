@@ -60,7 +60,7 @@ describe("support form submission", () => {
     assert.equal(row.topic, "PAYMENT_REFUND");
     const mail = emails();
     assert.equal(mail.length, 2);
-    const inbox = mail.find((m) => m.text.includes("To: afforestt@gmail.com"));
+    const inbox = mail.find((m) => m.text.includes("To: clients@afforestt.com"));
     assert.ok(inbox, "notification to the default inbox");
     assert.ok(inbox.text.includes("Reply-To: asha@example.com"));
     assert.ok(mail.some((m) => m.text.includes("To: asha@example.com")));

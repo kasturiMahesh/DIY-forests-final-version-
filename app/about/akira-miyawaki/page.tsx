@@ -11,9 +11,9 @@ import {
 } from "@/lib/miyawaki-content";
 
 export const metadata: Metadata = {
-  title: "Akira Miyawaki — DIY Forests",
+  title: "Dr. Akira Miyawaki — DIY Forests",
   description:
-    "Akira Miyawaki (1928–2021), the Japanese botanist who created the Miyawaki method of growing dense native forests: his life, the method and his awards.",
+    "Dr. Akira Miyawaki (1928–2021), the Japanese botanist who created the Miyawaki Method of growing dense native forests: his life, the method and his awards.",
 };
 
 export default function AkiraMiyawakiPage() {
@@ -25,9 +25,11 @@ export default function AkiraMiyawakiPage() {
             <Link href="/" className="am-back">
               ← Back to home
             </Link>
-            <h1>Akira Miyawaki</h1>
+            <h1>Dr. Akira Miyawaki</h1>
             <p className="am-dates">1928 – 2021</p>
-            <p className="am-lede">Japanese botanist, creator of the Miyawaki method</p>
+            <p className="am-lede">
+              Creator of potted seedling method, also known as the Miyawaki Method
+            </p>
           </div>
         </section>
 
@@ -39,7 +41,7 @@ export default function AkiraMiyawakiPage() {
             <figure className="am-photo">
               <Image
                 src="/images/miyawaki/akira-miyawaki-sapling.webp"
-                alt="Akira Miyawaki in a straw hat and orange jacket, holding a microphone and a native sapling in a pot against a blue sky."
+                alt="Dr. Akira Miyawaki in a straw hat and orange jacket, holding a microphone and a native sapling in a pot against a blue sky."
                 width={960}
                 height={699}
                 priority
@@ -64,9 +66,8 @@ export default function AkiraMiyawakiPage() {
                   <p key={p.slice(0, 40)}>{p}</p>
                 ))}
                 <p className="am-connection">
-                  <strong>Connection to DIY Forests:</strong> Shubhendu Sharma, the trainer behind
-                  DIY Forests, met Akira Miyawaki in 2008 and worked with Miyawaki&apos;s team in
-                  2009.
+                  <strong>Connection to DIY Forests:</strong> Shubhendu Sharma worked under his
+                  guidance in 2009.
                 </p>
               </div>
               <aside className="founder-card am-facts" aria-label="Key facts">
@@ -90,7 +91,7 @@ export default function AkiraMiyawakiPage() {
           <div className="wrap">
             <div className="section-head">
               <div>
-                <h2 id="am-method-heading">The Miyawaki method</h2>
+                <h2 id="am-method-heading">The Miyawaki Method</h2>
               </div>
             </div>
             <div className="am-prose">

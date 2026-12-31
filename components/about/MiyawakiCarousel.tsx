@@ -75,7 +75,7 @@ export function MiyawakiCarousel({ slides }: { slides: MiyawakiSlide[] }) {
       className="carousel-shell mc"
       role="region"
       aria-roledescription="carousel"
-      aria-label="Photographs of Akira Miyawaki and of Miyawaki-method forests"
+      aria-label="Photographs of Dr. Akira Miyawaki and of Miyawaki Method forests"
       onKeyDown={onKeyDown}
     >
       <div

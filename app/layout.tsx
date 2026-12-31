@@ -53,7 +53,7 @@ const notoGurmukhi = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "DIY Forests — Learn to Grow a Forest",
+  title: "DIY Forests — Learn How to Grow a Forest",
 };
 
 export const viewport: Viewport = {

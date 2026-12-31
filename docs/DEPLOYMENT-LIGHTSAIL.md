@@ -322,7 +322,7 @@ or email. Keep a copy in your password manager.
 | `AWS_REGION`              | no     | `ap-south-1` (SES and the backup bucket are there).                                                                                                                                           |
 | `AWS_ACCESS_KEY_ID`       | yes    | The `diyforests-server` IAM user's access key id. The app sends email with it; the server scripts pull the image and upload backups with it.                                                  |
 | `AWS_SECRET_ACCESS_KEY`   | yes    | Its secret access key. Both must be set, or the app refuses to start.                                                                                                                         |
-| `SUPPORT_INBOX_EMAIL`     | no     | Where contact-form messages go (default `afforestt@gmail.com`).                                                                                                                               |
+| `SUPPORT_INBOX_EMAIL`     | no     | Where contact-form messages go (default `clients@afforestt.com`).                                                                                                                             |
 
 Never set `LOCAL_PRODUCTION_CHECK` on the server (it is only for running the image on a laptop; with a real domain
 the app refuses to start). The image sets `NODE_ENV`, `PORT` and `HOSTNAME` itself.

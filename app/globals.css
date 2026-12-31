@@ -1196,6 +1196,16 @@ footer.site a {
 footer.site a:hover {
   color: var(--on-forest);
 }
+footer.site .foot-contact {
+  margin-top: 1em;
+  color: var(--footer-muted);
+  font-size: 0.9rem;
+}
+footer.site .foot-contact a {
+  color: var(--on-forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .foot-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   margin-top: 32px;
@@ -1768,6 +1778,10 @@ header.site .brand {
     display: flex;
     align-items: center;
     min-height: 44px;
+  }
+  footer.site .foot-contact a {
+    display: inline-flex;
+    vertical-align: middle;
   }
 }
 

@@ -18,7 +18,7 @@ export function Hero() {
         <div className="hero-copy">
           <h1 id="hero-heading">
             <a className="hero-heading-link" href="#chapter-1">
-              Learn to Grow a Forest
+              Learn How to Grow a Forest
             </a>
           </h1>
           <p>

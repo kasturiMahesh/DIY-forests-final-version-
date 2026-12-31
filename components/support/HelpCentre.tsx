@@ -60,7 +60,7 @@ const GROUPS: FaqGroup[] = [
       {
         q: "What is the monthly webinar?",
         a: [
-          "A live online session, held once a month. It's an open Q&A introduction to the Miyawaki method. The date and time of the next one are shown on the home page.",
+          "A live online session, held once a month. It's an open Q&A introduction to the Miyawaki Method. The date and time of the next one are shown on the home page.",
         ],
       },
       {
