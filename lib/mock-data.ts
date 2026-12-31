@@ -216,7 +216,7 @@ export const TRAINER = {
   meta: "Industrial Engineer • Eco-entrepreneur • TED Fellow",
   milestones: [
     { year: "2008", text: "Met Dr. Akira Miyawaki", href: "/about/akira-miyawaki" },
-    { year: "2009", text: "Shubhendu Sharma worked under his guidance in 2009" },
+    { year: "2009", text: "Worked under Dr. Miyawaki's guidance" },
     { year: "2011", text: "Found Afforestt" },
   ],
   tedUrl: "https://www.ted.com/speakers/shubhendu_sharma",

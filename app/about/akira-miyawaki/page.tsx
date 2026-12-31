@@ -28,7 +28,7 @@ export default function AkiraMiyawakiPage() {
             <h1>Dr. Akira Miyawaki</h1>
             <p className="am-dates">1928 – 2021</p>
             <p className="am-lede">
-              Creator of potted seedling method, also known as the Miyawaki Method
+              Creator of the potted seedling method, also known as the Miyawaki Method
             </p>
           </div>
         </section>
