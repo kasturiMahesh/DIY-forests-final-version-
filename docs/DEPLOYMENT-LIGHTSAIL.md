@@ -5,7 +5,7 @@ the sections in order once, then use the later sections ([Deploying updates](#de
 day. The older ECS Express Mode guide ([DEPLOYMENT.md](DEPLOYMENT.md)) is an alternative for larger traffic; it is
 not needed here.
 
-Placeholders: `<DOMAIN>` is the site's domain (for example `diyforests.in`), `<ACCOUNT_ID>` your 12-digit AWS account
+Placeholders: `<DOMAIN>` is the site's domain (the live site is `diyforests.com`), `<ACCOUNT_ID>` your 12-digit AWS account
 id (top right of the AWS console), `<BUCKET>` the backup bucket's name, `<STATIC_IP>` the server's static IP.
 
 Contents:
@@ -219,7 +219,7 @@ production access is granted; that is expected.
 Create the user with the placeholders filled in:
 
 ```sh
-sed -e 's/<ACCOUNT_ID>/123456789012/g' -e 's/<DOMAIN>/diyforests.in/g' -e 's/<BUCKET>/your-bucket/g' \
+sed -e 's/<ACCOUNT_ID>/123456789012/g' -e 's/<DOMAIN>/diyforests.com/g' -e 's/<BUCKET>/your-bucket/g' \
   deploy/lightsail/iam-server-policy.json > /tmp/diyforests-server-policy.json
 aws iam create-user --user-name diyforests-server
 aws iam put-user-policy --user-name diyforests-server --policy-name diyforests-server \
@@ -236,19 +236,43 @@ user `deploy/lightsail/iam-deployer-policy.json` (push to `diy-forests` only) in
 
 ## Point the domain at the server
 
-At your domain's DNS provider:
+The site has one main address, `<DOMAIN>` (`diyforests.com`). Other names Afforestt owns, such as
+`www.diyforests.com`, `diyforest.com` (without the "s") and `www.diyforest.com`, all redirect to it: a visitor to
+`https://diyforest.com/contact` lands on `https://diyforests.com/contact` (301, same path and query). Caddy gets a
+separate certificate for every name.
 
-| Type | Name                  | Value         |
-| ---- | --------------------- | ------------- |
-| A    | `@` (the bare domain) | `<STATIC_IP>` |
-| A    | `www` (optional)      | `<STATIC_IP>` |
+At the DNS provider of **each** domain, add an **A** record for every name, all pointing to the static IP:
 
-Delete any other A or AAAA records for those names (for example a registrar's parking page). Do not add an AAAA
-(IPv6) record: Docker hands IPv6 connections to the containers through a proxy that hides the visitor's address, so
-every IPv6 visitor would look like one address to the rate limits. Check with
-`nslookup <DOMAIN>`: it must answer `<STATIC_IP>` before the first deploy, because Caddy asks Let's Encrypt for the
-certificate when it starts. With the `www` record, set `WWW_ADDRESS=www.<DOMAIN>` in the server's `.env` (next
-section): Caddy then gets a certificate for it too and redirects it to `<DOMAIN>`.
+| Domain           | Type | Name                  | Value         | Becomes                   |
+| ---------------- | ---- | --------------------- | ------------- | ------------------------- |
+| `diyforests.com` | A    | `@` (the bare domain) | `<STATIC_IP>` | the main address          |
+| `diyforests.com` | A    | `www`                 | `<STATIC_IP>` | redirects to the main one |
+| `diyforest.com`  | A    | `@`                   | `<STATIC_IP>` | redirects to the main one |
+| `diyforest.com`  | A    | `www`                 | `<STATIC_IP>` | redirects to the main one |
+
+Then list the extra names, separated by spaces, in `EXTRA_ADDRESSES` in the server's `/opt/diyforests/.env` (or in
+`deploy.env` before `deploy.sh setup`, which copies it there):
+
+```sh
+SITE_ADDRESS=diyforests.com
+EXTRA_ADDRESSES="www.diyforests.com diyforest.com www.diyforest.com"
+```
+
+To add or remove a name later: change the DNS, edit `EXTRA_ADDRESSES`, then on the server run
+`cd /opt/diyforests && docker compose up -d caddy`. (The older `WWW_ADDRESS=www.<DOMAIN>` setting still works and
+means the same as listing that one name.)
+
+Rules for these records:
+
+- **Only A records, no AAAA (IPv6) records**, for any of the names. Docker hands IPv6 connections to the containers
+  through a proxy that hides the visitor's address, so every IPv6 visitor would look like one address to the rate
+  limits. Delete any existing AAAA records, and any other A records for these names (for example a registrar's
+  parking page).
+- **DNS first, then the name in `EXTRA_ADDRESSES`.** Caddy asks Let's Encrypt for each certificate when it starts.
+  Check each name with `nslookup <name>`: it must answer `<STATIC_IP>`. A listed name whose DNS is not ready yet
+  does not break the site; Caddy keeps retrying it, but Let's Encrypt limits repeated failures, so do not leave it
+  failing for days.
+- `NEXTAUTH_URL` stays `https://<DOMAIN>`: the app itself only ever sees the main address.
 
 ## Set up the server
 
@@ -267,7 +291,7 @@ AWS_REGION=ap-south-1
 ECR_REGISTRY=<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com
 ECR_REPOSITORY=diy-forests
 SITE_ADDRESS=<DOMAIN>
-WWW_ADDRESS=www.<DOMAIN>     # or empty
+EXTRA_ADDRESSES="www.diyforests.com diyforest.com www.diyforest.com"   # or ""
 BACKUP_S3_URI=s3://<BUCKET>/db
 ```
 
@@ -327,7 +351,7 @@ or email. Keep a copy in your password manager.
 Never set `LOCAL_PRODUCTION_CHECK` on the server (it is only for running the image on a laptop; with a real domain
 the app refuses to start). The image sets `NODE_ENV`, `PORT` and `HOSTNAME` itself.
 
-Also check `/opt/diyforests/.env` (server settings, not secret): `APP_IMAGE`, `SITE_ADDRESS`, `WWW_ADDRESS`,
+Also check `/opt/diyforests/.env` (server settings, not secret): `APP_IMAGE`, `SITE_ADDRESS`, `EXTRA_ADDRESSES`,
 `PG_MAJOR`, `BACKUP_S3_URI`, `BACKUP_KEEP_LOCAL`, `BACKUP_HEARTBEAT_URL`. Leave `APP_TAG` and `PREVIOUS_TAG` alone:
 deploys set them.
 
@@ -622,17 +646,17 @@ About 20 minutes, on the first working day of the month:
 
 Start with `deploy/lightsail/deploy.sh status`, then on the server `cd /opt/diyforests` and:
 
-| Symptom                             | Look at                                                   | Usual cause and fix                                                                                                                                                           |
-| ----------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Site down, or 502                   | `docker compose ps`, `docker compose logs --tail 80 app`  | The app refused to start: the first lines name the problem in `app.env`. Fix it, `deploy.sh restart`. A bad release: `deploy.sh rollback`.                                    |
-| `/api/health/deep` 503, site up     | Lightsail → Databases → status; `docker compose logs app` | Database stopped, under maintenance, or out of storage; or a wrong `DATABASE_URL`.                                                                                            |
-| Certificate warning in the browser  | `docker compose logs caddy`                               | DNS does not point at `<STATIC_IP>` yet, or port 80/443 closed in the Lightsail firewall. Caddy retries by itself; Let's Encrypt limits repeated failures, so fix, then wait. |
-| Customers get no emails             | `docker compose logs app \| grep -i email`                | SES still in the sandbox, `EMAIL_FROM` not at the verified domain, or the IAM key wrong/deleted.                                                                              |
-| Payments not confirmed              | Razorpay → Webhooks → recent deliveries                   | Webhook secret differs from `RAZORPAY_WEBHOOK_SECRET`, or the URL is wrong. The 5-minute reconciliation still confirms paid bookings.                                         |
-| Cannot SSH in                       | Lightsail → Networking → IPv4 firewall                    | Your IP changed: update the SSH rule, or use the browser terminal (Connect using SSH).                                                                                        |
-| Disk full                           | `df -h /`, `docker system df`                             | `docker image prune -a` (keeps images in use); container logs are already capped at 50 MB each.                                                                               |
-| Slow, or the app restarts by itself | `free -h`, `docker stats --no-stream`, the CPU metric     | Not enough memory or CPU for the traffic: [Upgrading to the 4 GB plan](#upgrading-to-the-4-gb-plan).                                                                          |
-| Backup FAILED in the log            | `journalctl -u diyforests-backup -n 50`                   | Database unreachable, `BACKUP_S3_URI` wrong, or the IAM key or bucket policy changed.                                                                                         |
+| Symptom                             | Look at                                                   | Usual cause and fix                                                                                                                                                                                         |
+| ----------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Site down, or 502                   | `docker compose ps`, `docker compose logs --tail 80 app`  | The app refused to start: the first lines name the problem in `app.env`. Fix it, `deploy.sh restart`. A bad release: `deploy.sh rollback`.                                                                  |
+| `/api/health/deep` 503, site up     | Lightsail → Databases → status; `docker compose logs app` | Database stopped, under maintenance, or out of storage; or a wrong `DATABASE_URL`.                                                                                                                          |
+| Certificate warning in the browser  | `docker compose logs caddy`                               | DNS for that name (main or extra) does not point at `<STATIC_IP>` yet, or port 80/443 closed in the Lightsail firewall. Caddy retries by itself; Let's Encrypt limits repeated failures, so fix, then wait. |
+| Customers get no emails             | `docker compose logs app \| grep -i email`                | SES still in the sandbox, `EMAIL_FROM` not at the verified domain, or the IAM key wrong/deleted.                                                                                                            |
+| Payments not confirmed              | Razorpay → Webhooks → recent deliveries                   | Webhook secret differs from `RAZORPAY_WEBHOOK_SECRET`, or the URL is wrong. The 5-minute reconciliation still confirms paid bookings.                                                                       |
+| Cannot SSH in                       | Lightsail → Networking → IPv4 firewall                    | Your IP changed: update the SSH rule, or use the browser terminal (Connect using SSH).                                                                                                                      |
+| Disk full                           | `df -h /`, `docker system df`                             | `docker image prune -a` (keeps images in use); container logs are already capped at 50 MB each.                                                                                                             |
+| Slow, or the app restarts by itself | `free -h`, `docker stats --no-stream`, the CPU metric     | Not enough memory or CPU for the traffic: [Upgrading to the 4 GB plan](#upgrading-to-the-4-gb-plan).                                                                                                        |
+| Backup FAILED in the log            | `journalctl -u diyforests-backup -n 50`                   | Database unreachable, `BACKUP_S3_URI` wrong, or the IAM key or bucket policy changed.                                                                                                                       |
 
 ## Files
 

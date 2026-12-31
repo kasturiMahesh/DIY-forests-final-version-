@@ -45,7 +45,8 @@ services:
       - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
     environment:
       SITE_ADDRESS: "${SITE_ADDRESS:?set SITE_ADDRESS in .env}"
-      WWW_ADDRESS: "${WWW_ADDRESS:-}"
+      EXTRA_ADDRESSES: "${EXTRA_ADDRESSES:-}"
+      WWW_ADDRESS: "${WWW_ADDRESS:-}" # older single-name form, still accepted
     volumes:
       # The folder, not the single file: a replaced Caddyfile is then seen by `caddy reload` (release.sh).
       - ./caddy:/etc/caddy:ro

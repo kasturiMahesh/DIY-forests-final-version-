@@ -5,7 +5,7 @@
 #   bash ~/diyforests-setup/setup-server.sh
 #
 # Optional, to pre-fill /opt/diyforests/.env the first time:
-#   SITE_ADDRESS=diyforests.in APP_IMAGE=<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/diy-forests \
+#   SITE_ADDRESS=diyforests.com EXTRA_ADDRESSES="www.diyforests.com" APP_IMAGE=<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/diy-forests \
 #   BACKUP_S3_URI=s3://<bucket>/db bash ~/diyforests-setup/setup-server.sh
 #
 # Installs Docker Engine + Compose (Docker's apt repository), AWS CLI v2, a 2 GB swap file, automatic security
@@ -144,11 +144,17 @@ fi
 chmod 600 "$APP_DIR/app.env"
 if [ ! -f "$APP_DIR/.env" ]; then
   install -m 644 "$SRC/server.env.example" "$APP_DIR/.env"
-  for key in APP_IMAGE SITE_ADDRESS WWW_ADDRESS BACKUP_S3_URI; do
+  for key in APP_IMAGE SITE_ADDRESS EXTRA_ADDRESSES WWW_ADDRESS BACKUP_S3_URI; do
     value="${!key:-}"
-    [ -n "$value" ] && sed -i "s|^$key=.*|$key=$value|" "$APP_DIR/.env"
+    [ -n "$value" ] || continue
+    # Quoted, so a space-separated list stays one value for Compose.
+    if grep -q "^$key=" "$APP_DIR/.env"; then
+      sed -i "s|^$key=.*|$key=\"$value\"|" "$APP_DIR/.env"
+    else
+      printf '%s="%s"\n' "$key" "$value" >>"$APP_DIR/.env"
+    fi
   done
-  echo "Created $APP_DIR/.env (server settings): check APP_IMAGE, SITE_ADDRESS and BACKUP_S3_URI."
+  echo "Created $APP_DIR/.env (server settings): check APP_IMAGE, SITE_ADDRESS, EXTRA_ADDRESSES and BACKUP_S3_URI."
 fi
 
 if compgen -G "$SRC/server/*.service" >/dev/null; then

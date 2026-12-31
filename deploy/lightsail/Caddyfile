@@ -1,9 +1,11 @@
 # Caddy in front of the DIY Forests app (deploy/lightsail/docker-compose.yml). Gets and renews the Let's Encrypt
 # certificate by itself, redirects http to https, and forwards everything to the app.
 #
-#   SITE_ADDRESS  the site's domain, e.g. diyforests.in (no https://). "localhost" = Caddy's own local CA.
-#   WWW_ADDRESS   optional second name, e.g. www.diyforests.in: it gets a certificate too and every request to it
-#                 is redirected (301) to SITE_ADDRESS. Leave empty if there is no www DNS record.
+#   SITE_ADDRESS     the site's domain, e.g. diyforests.com (no https://). "localhost" = Caddy's own local CA.
+#   EXTRA_ADDRESSES  optional, space-separated other names, e.g. "www.diyforests.com diyforest.com www.diyforest.com".
+#                    Each gets its own certificate, and every request to one is redirected (301) to the same path
+#                    and query on SITE_ADDRESS. Every name needs an A record pointing to the server first.
+#   WWW_ADDRESS      older single-name form of EXTRA_ADDRESSES, still accepted (both may be set).
 #
 # Headers the app relies on (Caddy sets them itself; nothing to configure):
 #   X-Forwarded-For    Caddy REPLACES whatever the visitor sent with the address it saw, because no
@@ -13,14 +15,16 @@
 # Do not put another proxy (a Lightsail load balancer, CloudFront) in front without changing TRUSTED_PROXY_HOPS
 # and adding trusted_proxies here.
 
-{$SITE_ADDRESS} {$WWW_ADDRESS} {
-	@www expression {host}.startsWith("www.")
-	redir @www https://{$SITE_ADDRESS}{uri} permanent
+# One site block for all names (a redirect-only block would have no address when the lists are empty, and Caddy
+# would read it as global options). Anything that is not SITE_ADDRESS is redirected; {uri} = path and query.
+{$SITE_ADDRESS} {$EXTRA_ADDRESSES} {$WWW_ADDRESS} {
+	@other_name not host {$SITE_ADDRESS}
+	redir @other_name https://{$SITE_ADDRESS}{uri} permanent
 
 	encode zstd gzip
 
-	# The app already sends HSTS on every page; "?" only adds it where the app did not (e.g. a 502 while the app
-	# restarts), so the browser never sees two values.
+	# The app already sends HSTS on its pages; "?" only adds it to responses without it (such as the redirects
+	# above), so the browser never sees two values.
 	header ?Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	header -Server
 

@@ -116,6 +116,7 @@ cmd_setup() {
   log "Running setup-server.sh on the server"
   local prefill=""
   [ -n "${SITE_ADDRESS:-}" ] && prefill+="SITE_ADDRESS=$(printf %q "$SITE_ADDRESS") "
+  [ -n "${EXTRA_ADDRESSES:-}" ] && prefill+="EXTRA_ADDRESSES=$(printf %q "$EXTRA_ADDRESSES") "
   [ -n "${WWW_ADDRESS:-}" ] && prefill+="WWW_ADDRESS=$(printf %q "$WWW_ADDRESS") "
   [ -n "${BACKUP_S3_URI:-}" ] && prefill+="BACKUP_S3_URI=$(printf %q "$BACKUP_S3_URI") "
   [ -n "${ECR_REGISTRY:-}" ] && prefill+="APP_IMAGE=$(printf %q "$ECR_REGISTRY/$ECR_REPOSITORY") "
