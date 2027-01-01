@@ -42,6 +42,8 @@ export interface Trainee {
   image: string;
   imageAlt?: string;
   demo?: boolean;
+  /** A short biography, shown in the profile. */
+  bio?: string;
   beforePlantingImages?: string[];
   afterPlantingImages?: string[];
   links?: TraineeLink[];

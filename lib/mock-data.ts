@@ -100,22 +100,6 @@ export const TRAINEES: Trainee[] = [
     imageAlt: "Brett Krause",
     links: [{ label: "View Work", url: "https://www.facebook.com/reel/952851422536857" }],
   },
-  {
-    name: "Maria Silva",
-    city: "Sao Paulo",
-    country: "Brazil",
-    role: "DIY Forests Trainee",
-    image: `${IMG}/trainee-maria.webp`,
-    demo: true,
-  },
-  {
-    name: "Daniel Okafor",
-    city: "Lagos",
-    country: "Nigeria",
-    role: "Native Forest Trainee",
-    image: `${IMG}/trainee-daniel.webp`,
-    demo: true,
-  },
 ];
 
 export const PROGRAMS: Program[] = [

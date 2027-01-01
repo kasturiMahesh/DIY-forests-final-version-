@@ -39,17 +39,7 @@ const jobs = [
   ]),
 ];
 // Remote reference images downloaded to public/images/remote-src by hand (curl) first.
-const remote = [
-  "crash",
-  "prog-1",
-  "prog-2",
-  "prog-3",
-  "prog-4",
-  "prog-5",
-  "prog-6",
-  "trainee-maria",
-  "trainee-daniel",
-];
+const remote = ["crash", "prog-1", "prog-2", "prog-3", "prog-4", "prog-5", "prog-6"];
 for (const r of remote) jobs.push([`@remote/${r}`, `${r}.webp`, 1100]);
 
 fs.mkdirSync(OUT, { recursive: true });

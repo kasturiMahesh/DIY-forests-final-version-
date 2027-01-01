@@ -77,12 +77,10 @@ export function TraineeCarousel() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <h2>Meet our DIY Forest Makers</h2>
+            <h2>Featured Forest Makers</h2>
           </div>
         </div>
-        <p className="trainee-note">
-          Select a trainee to view their profile and project. Sample profiles are marked as demos.
-        </p>
+        <p className="trainee-note">People who learned from us and made their own forests.</p>
         <div className="carousel-shell">
           <div className="trainee-track" ref={trackRef} role="group" aria-label="Trainee profiles">
             {trainees.map((t, idx) => {
@@ -114,6 +112,7 @@ export function TraineeCarousel() {
                       width={700}
                       height={525}
                       sizes="300px"
+                      draggable={false} // a mouse drag on the photo scrolls the track (no native image drag)
                     />
                     {t.demo && <span className="demo-label">DEMO PROFILE · SAMPLE PHOTO</span>}
                   </div>
@@ -133,7 +132,7 @@ export function TraineeCarousel() {
                   key={t.name}
                   type="button"
                   className={idx === dotActive ? "is-active" : ""}
-                  aria-label={`Show demo trainee ${idx + 1}`}
+                  aria-label={`Show trainee ${idx + 1}: ${t.name}`}
                   aria-current={idx === dotActive}
                   onClick={() => scrollTo(idx)}
                 />

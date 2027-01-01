@@ -133,6 +133,12 @@ export function TraineeProfileModal({ trainee: t }: { trainee: Trainee }) {
           )}
         </div>
       </header>
+      {t.bio && (
+        <section className="trainee-project-intro">
+          <h3>About {t.name}</h3>
+          <p>{t.bio}</p>
+        </section>
+      )}
       {t.projectIntro && (
         <section className="trainee-project-intro">
           <h3>About the Project</h3>

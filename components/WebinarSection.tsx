@@ -140,9 +140,6 @@ export function WebinarSection() {
               <h3>
                 {w ? date : webinarStatus === "loading" ? "Loading…" : "No webinar scheduled yet"}
               </h3>
-              <p style={{ marginBottom: ".3em" }}>
-                An open Q&amp;A introduction to the Miyawaki Method.
-              </p>
               {w && (
                 <WebinarCountdown
                   startsAt={w.startsAt}
