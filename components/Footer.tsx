@@ -6,10 +6,12 @@ import { useHomePrefix } from "@/lib/use-home-prefix";
 import {
   CONTACT_PATH,
   HELP_PATH,
+  PRIVACY_PATH,
   REFUND_POLICY_PATH,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_TEL,
+  TERMS_PATH,
 } from "@/lib/support-info";
 import { BrandMark } from "./Icons";
 
@@ -73,6 +75,12 @@ export function Footer() {
             </li>
             <li>
               <Link href={CONTACT_PATH}>Contact us</Link>
+            </li>
+            <li>
+              <Link href={TERMS_PATH}>Terms &amp; Conditions</Link>
+            </li>
+            <li>
+              <Link href={PRIVACY_PATH}>Privacy Policy</Link>
             </li>
           </ul>
         </div>

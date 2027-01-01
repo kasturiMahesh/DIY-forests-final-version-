@@ -2612,6 +2612,15 @@ header.site .brand {
 .cp-section {
   margin-top: clamp(26px, 4vw, 40px);
 }
+.cp-list {
+  max-width: 68ch;
+  margin: 0 0 1em;
+  padding-left: 1.3em;
+  line-height: 1.65;
+}
+.cp-list li + li {
+  margin-top: 0.35em;
+}
 .cp-card {
   padding: 20px 22px;
   background: var(--bg-raised);

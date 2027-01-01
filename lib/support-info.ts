@@ -12,3 +12,9 @@ export const SUPPORT_PHONE_TEL = "+919242495757";
 export const HELP_PATH = "/help";
 export const REFUND_POLICY_PATH = "/refund-policy";
 export const CONTACT_PATH = "/contact";
+export const TERMS_PATH = "/terms";
+export const PRIVACY_PATH = "/privacy";
+
+/** Who runs the site, as named on the Terms and Privacy pages. */
+export const OPERATOR_NAME = "Afforestt";
+export const OPERATOR_PLACE = "Kashipur, Uttarakhand, India";
