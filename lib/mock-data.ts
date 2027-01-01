@@ -70,6 +70,19 @@ export const WEBINAR_RESOURCES: WebinarResource[] = [
 
 export const TRAINEES: Trainee[] = [
   {
+    name: "Ravneet Singh",
+    type: "Environmental campaigner, EcoSikh",
+    project: "Guru Nanak Sacred Forests",
+    projectLabel: "Work",
+    image: `${IMG}/trainee-ravneet.webp`,
+    imageAlt: "Ravneet Singh",
+    bio: "Ravneet Singh is an environmental campaigner and community organiser. As EcoSikh's South Asia project manager he helped lead faith-based conservation work in India and abroad, including World Sikh Environment Day, Green Nagar Kirtan and the Guru Nanak Sacred Forests: dense, native, Miyawaki-style forests planted across India. He studied agricultural engineering at Punjab Agricultural University, Ludhiana, and worked on irrigation and water-management projects before joining EcoSikh. He now advises EcoSikh Canada and organises communities in British Columbia.",
+    links: [
+      { label: "About EcoSikh", url: "https://en.wikipedia.org/wiki/EcoSikh" },
+      { label: "EcoSikh Canada team", url: "https://www.ecosikh.ca/meet-ecosikh-s-team-canada" },
+    ],
+  },
+  {
     name: "Tancy Arron-Walker",
     type: "Online Trainee",
     project: "Indiana 10,000 Trees",

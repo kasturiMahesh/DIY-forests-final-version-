@@ -1452,6 +1452,10 @@ footer.site .foot-contact a {
   color: var(--ink);
   margin: 0;
 }
+/* The sitewide section padding is for page sections, not the blocks inside a profile. */
+.trainee-profile-modal section {
+  padding: 0;
+}
 .trainee-project-intro {
   margin: 18px 0 22px;
 }
