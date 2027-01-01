@@ -119,7 +119,7 @@ export default function TermsPage() {
           <section className="cp-section" aria-labelledby="tc-content">
             <h2 id="tc-content">Our content</h2>
             <p>
-              The videos, webinar material, text and images on this site belong to {OPERATOR_NAME}
+              The videos, webinar material, text and images on this site belong to {OPERATOR_NAME}{" "}
               or are used with permission. You may use what you learn to grow your own forests. You
               may not copy, record or republish the material, or use it to run paid courses, without
               our written permission.
