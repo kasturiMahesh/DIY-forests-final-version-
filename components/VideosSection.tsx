@@ -87,25 +87,29 @@ export function VideosSection() {
         >
           <div className="founder-grid video-feature" id="chapter-1">
             <div className="founder-media">
+              {/* The same card as the chapters below (thumbnail, then the title), with a larger play button. */}
               <button
                 type="button"
-                className="video-thumb video-thumb-featured"
+                className="video-card"
                 aria-label={`Play video: ${featured.title}`}
                 onClick={(e) => open(featured, e.currentTarget)}
               >
-                <Image
-                  src={`/images/videos/${featured.id}.webp`}
-                  alt=""
-                  width={960}
-                  height={540}
-                  sizes="(max-width: 820px) 100vw, 560px"
-                />
-                <span className="video-play" aria-hidden="true">
-                  <PlayIcon />
+                <span className="video-thumb video-thumb-featured">
+                  <Image
+                    src={`/images/videos/${featured.id}.webp`}
+                    alt=""
+                    width={960}
+                    height={540}
+                    sizes="(max-width: 820px) 100vw, 560px"
+                  />
+                  <span className="video-play" aria-hidden="true">
+                    <PlayIcon />
+                  </span>
+                  {featured.durationLabel && (
+                    <span className="video-duration">{featured.durationLabel}</span>
+                  )}
                 </span>
-                {featured.durationLabel && (
-                  <span className="video-duration">{featured.durationLabel}</span>
-                )}
+                <span className="video-title">{featured.title}</span>
               </button>
             </div>
 

@@ -3,6 +3,8 @@ import { after, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SUPPORT_LIMIT_PER_HOUR, validateSupport } from "../lib/support";
 import { submitSupportRequest } from "../lib/support-service";
+import { supportInbox } from "../lib/email";
+import { SUPPORT_EMAIL } from "../lib/support-info";
 
 beforeEach(resetDb);
 after(cleanup);
@@ -64,6 +66,23 @@ describe("support form submission", () => {
     assert.ok(inbox, "notification to the default inbox");
     assert.ok(inbox.text.includes("Reply-To: asha@example.com"));
     assert.ok(mail.some((m) => m.text.includes("To: asha@example.com")));
+  });
+
+  it("the address shown to visitors is display only: notifications still go to the support inbox", async () => {
+    assert.equal(SUPPORT_EMAIL, "training@afforestt.com");
+    const before = process.env.SUPPORT_INBOX_EMAIL;
+    delete process.env.SUPPORT_INBOX_EMAIL;
+    try {
+      assert.equal(supportInbox(), "clients@afforestt.com");
+      await submitSupportRequest(good, ctx());
+      assert.equal(await prisma.supportRequest.count(), 1, "stored for the admin portal");
+      const mail = emails();
+      assert.ok(mail.some((m) => m.text.includes("To: clients@afforestt.com")));
+      assert.ok(!mail.some((m) => m.text.includes("training@afforestt.com")));
+    } finally {
+      if (before === undefined) delete process.env.SUPPORT_INBOX_EMAIL;
+      else process.env.SUPPORT_INBOX_EMAIL = before;
+    }
   });
 
   it("strips line breaks from header values (no header injection via the name)", async () => {
