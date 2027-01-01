@@ -167,6 +167,10 @@ In the **SES console (Mumbai)**:
 
 The sender in `EMAIL_FROM` must be an address at `<DOMAIN>`, for example `DIY Forests <bookings@<DOMAIN>>`.
 
+If SES has a default configuration set on the domain (the SES setup wizard creates `my-first-configuration-set`), the
+server's IAM policy must allow it too, otherwise every email fails with AccessDenied ([Create the server's IAM
+user](#create-the-servers-iam-user)).
+
 ## Create the server's IAM user
 
 The server has no AWS role (that is an ECS feature). It uses the access key of an IAM user that may do exactly
@@ -183,7 +187,10 @@ The policy (`deploy/lightsail/iam-server-policy.json`):
       "Sid": "SendEmailFromTheSiteIdentity",
       "Effect": "Allow",
       "Action": ["ses:SendEmail", "ses:SendRawEmail"],
-      "Resource": "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:identity/<DOMAIN>"
+      "Resource": [
+        "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:identity/<DOMAIN>",
+        "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:configuration-set/my-first-configuration-set"
+      ]
     },
     {
       "Sid": "LogInToEcr",
@@ -215,6 +222,10 @@ The policy (`deploy/lightsail/iam-server-policy.json`):
 token only works for what the other statements allow: pulling `diy-forests`. While SES is still in the sandbox it
 also checks the recipient's identity, so test emails to verified addresses may be refused by this policy until
 production access is granted; that is expected.
+
+If SES has a default configuration set on the domain (the SES setup wizard creates `my-first-configuration-set`), the
+policy must allow it too, otherwise every email fails with AccessDenied: that is the second ARN in the first
+statement (use your configuration set's name if it differs, or drop that line if there is none).
 
 Create the user with the placeholders filled in:
 

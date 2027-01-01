@@ -5,7 +5,10 @@
       "Sid": "SendEmailFromTheSiteIdentity",
       "Effect": "Allow",
       "Action": ["ses:SendEmail", "ses:SendRawEmail"],
-      "Resource": "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:identity/<DOMAIN>"
+      "Resource": [
+        "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:identity/<DOMAIN>",
+        "arn:aws:ses:ap-south-1:<ACCOUNT_ID>:configuration-set/my-first-configuration-set"
+      ]
     },
     {
       "Sid": "LogInToEcr",
