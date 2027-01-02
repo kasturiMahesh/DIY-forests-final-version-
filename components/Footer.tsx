@@ -15,7 +15,8 @@ import {
 } from "@/lib/support-info";
 import { BrandMark } from "./Icons";
 
-export function Footer() {
+/** `year` comes from SiteShell (a server component), so the server and the browser show the same value. */
+export function Footer({ year }: { year: number }) {
   const home = useHomePrefix();
   return (
     <footer className="site">
@@ -90,7 +91,7 @@ export function Footer() {
       <div className="wrap foot-bottom">
         {/* PLACEHOLDER copy: owner to replace with approved company wording. */}
         <span>
-          © 2026 DIY Forests. Helping people grow native forests using the Miyawaki Method.
+          © {year} DIY Forests. Helping people grow native forests using the Miyawaki Method.
         </span>
         <span>Made with the Miyawaki Method in mind 🌱</span>
       </div>
