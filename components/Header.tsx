@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
+import { SHOW_FOREST_MAKERS, SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useUI } from "@/lib/ui-context";
 import { useHomePrefix } from "@/lib/use-home-prefix";
 import { AccountMenu, MobileAccountLinks } from "./account/AccountMenu";
@@ -10,7 +10,7 @@ import { BrandMark, CartIcon, MenuIcon } from "./Icons";
 const NAV = [
   { id: "videos", label: "Videos" },
   { id: "webinar", label: "Webinar" },
-  { id: "trainees", label: "Trainees" },
+  ...(SHOW_FOREST_MAKERS ? [{ id: "trainees", label: "Trainees" }] : []),
   ...(SHOW_PROJECTS_GALLERY ? [{ id: "programs", label: "Projects" }] : []),
   ...(SHOW_REVIEWS ? [{ id: "reviews", label: "Reviews" }] : []),
 ];

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
+import { SHOW_FOREST_MAKERS, SHOW_PROJECTS_GALLERY, SHOW_REVIEWS } from "@/lib/section-flags";
 import { useHomePrefix } from "@/lib/use-home-prefix";
 import {
   CONTACT_PATH,
@@ -46,9 +46,11 @@ export function Footer() {
         <div>
           <h4>Explore</h4>
           <ul>
-            <li>
-              <a href={`${home}#trainees`}>Trainees</a>
-            </li>
+            {SHOW_FOREST_MAKERS && (
+              <li>
+                <a href={`${home}#trainees`}>Trainees</a>
+              </li>
+            )}
             {SHOW_PROJECTS_GALLERY && (
               <li>
                 <a href={`${home}#programs`}>Projects</a>
